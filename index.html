@@ -223,6 +223,44 @@ const pair = (line) => line.split(' | ');
 const rows = (text) => text.trim().split('\n').map(pair);
 const splitRows = (text) => text.trim().split('\n').map((line) => line.split(' :: ').map(pair));
 
+const translationPrompts = {
+  zh: {
+    sayings: [
+      '画蛇添足', '对牛弹琴', '守株待兔', '亡羊补牢', '井底之蛙', '掩耳盗铃',
+      '狐假虎威', '雪中送炭', '拔苗助长', '一箭双雕', '台上一分钟，台下十年功',
+      '路遥知马力，日久见人心',
+    ],
+    poetry: [
+      '床前明月光，疑是地上霜。', '举头望明月，低头思故乡。', '春眠不觉晓，处处闻啼鸟。',
+      '谁知盘中餐，粒粒皆辛苦。', '白日依山尽，黄河入海流。', '海内存知己，天涯若比邻。',
+      '两个黄鹂鸣翠柳，一行白鹭上青天。', '飞流直下三千尺，疑是银河落九天。',
+    ],
+    titles: [
+      '《西游记》', '《三国演义》', '《水浒传》', '《红楼梦》', '《宝莲灯》', '《大闹天宫》',
+      '《哪吒之魔童降世》', '《功夫》', '《流浪地球》', '《长安三万里》',
+    ],
+  },
+  en: {
+    sayings: [
+      'Spill the beans', 'Break the ice', 'A fish out of water', 'A piece of cake',
+      'On cloud nine', 'Bite off more than you can chew', 'When pigs fly',
+      'Better late than never', 'Don’t count your chickens before they hatch',
+      'Two heads are better than one', 'Let the cat out of the bag', 'The early bird catches the worm',
+    ],
+    poetry: [
+      'Twinkle, twinkle, little star', 'Roses are red, violets are blue',
+      'Humpty Dumpty sat on a wall', 'Mary had a little lamb',
+      'Jack and Jill went up the hill', 'Hey diddle diddle, the cat and the fiddle',
+      'Tyger Tyger, burning bright', 'Shall I compare thee to a summer’s day?',
+    ],
+    titles: [
+      'Toy Story', 'Finding Nemo', 'Frozen', 'The Lion King', 'Home Alone', 'Kung Fu Panda',
+      'Charlie and the Chocolate Factory', 'Alice’s Adventures in Wonderland',
+      'The Very Hungry Caterpillar', 'Harry Potter and the Philosopher’s Stone', 'The Wizard of Oz', 'Matilda',
+    ],
+  },
+};
+
 const bank = {
   actions: rows(`
 Learning to ride a unicycle | 学骑独轮车
@@ -766,6 +804,9 @@ const settings = {
   initialCount: ['Initials', [['2', '2 initials'], ['3', '3 initials']]],
   charadeMode: ['Play style', [['classic', 'Classic'], ['relay', 'Relay']]],
   theme: ['Deck', [['actions', 'Actions'], ['any', 'Mixed'], ['sayings', 'English sayings'], ['idioms', '成语'], ['films', 'Films'], ['pinyin', 'Pinyin charades']]],
+  translationMode: ['Play style', [['timed', 'Timed team'], ['versus', 'Head-to-head']]],
+  translationSource: ['Original → Clues', [['alternate', 'Alternate each card'], ['zh', 'Mandarin → English'], ['en', 'English → Mandarin']]],
+  translationTopic: ['Deck', [['all', 'Mixed'], ['sayings', 'Sayings & 成语'], ['poetry', 'Poetry & rhymes'], ['titles', 'Books & films']]],
   traps: ['Traps per player', [['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']]],
   wordMode: ['Answer style', [['threeWords', 'Three words'], ['oneWord', 'Three syllables']]],
   source: ['Round language', [['en', 'English'], ['zh', 'Mandarin']]],
@@ -784,6 +825,9 @@ const settingChinese = {
   initialCount: ['首字母数量', { 2: '两个', 3: '三个' }],
   charadeMode: ['玩法', { classic: '经典', relay: '接力' }],
   theme: ['题库', { actions: '动作', any: '混合', sayings: '英语俗语', idioms: '成语', films: '电影', pinyin: '拼音猜词' }],
+  translationMode: ['玩法', { timed: '限时抢分', versus: '两队抢答' }],
+  translationSource: ['原文 → 线索', { alternate: '每题交替', zh: '中文 → 英文', en: '英文 → 中文' }],
+  translationTopic: ['题库', { all: '混合', sayings: '俗语与成语', poetry: '诗句与童谣', titles: '名著与电影' }],
   traps: ['每人禁忌数', {}],
   wordMode: ['回答形式', { threeWords: '三个词', oneWord: '三个音节' }],
   source: ['本轮语言', { en: '英语', zh: '普通话' }],
@@ -806,6 +850,18 @@ const games = [
   { id: 'letters', names: ['Form a Sentence', '首字母造句'], group: 'words', options: ['alphabet'], rules: ['Use the five initials in order. Make a sentence with five English words or five Mandarin characters using their pinyin initials.', '按顺序使用五个首字母。英文用五个单词；中文用五个汉字，看每个字的拼音声母或开头。'] },
   { id: 'saying', names: ['Chengyu / Saying Battle', '成语与俗语对决'], group: 'words', time: 5, rules: ['Teams take turns giving a saying, 成语, simile or metaphor that fits. Repeated answers or missed turns end that team’s run.', '各队轮流用成语、俗语或比喻描述这个情景。重复或超时就出局。'] },
   { id: 'idiom', names: ['Idiom Relay', '成语链接'], group: 'words', time: 10, rules: ['Use the last character or its sound to start the next 成语. In a mixed-language round you can link by a shared image or idea.', '以下一条成语的开头接前一条成语的末字，也可以用同音字。双语轮可以按画面或意思接龙。'] },
+  {
+    id: 'translation',
+    names: ['Lost in Translation', '跨语猜谜'],
+    group: 'words',
+    time: 60,
+    options: ['translationMode', 'translationSource', 'translationTopic'],
+    keywords: 'bilingual translation chengyu poem books movies',
+    rules: [
+      'Only the clue-giver sees the card. Explain it in the other language, leaving out literal translations, initials, pinyin and spelling hints. Guess the original phrase or title. In Timed Team, your team gets 60 seconds and two passes. In Head-to-Head, both teams hear the same clues. First hand up gets the first guess. If they miss, the other team can guess.',
+      '只有出题人看卡片。用另一种语言描述内容，避免直译和字母、拼音、拼写提示。猜题的人要用原文作答。限时模式每队有 60 秒和两次跳题机会。抢答模式两队听同样的线索，先举手先答，猜错时另一队可以接着猜。',
+    ],
+  },
   { id: 'running', names: ['Running Out of Words', '倒数音节'], group: 'words', time: 5, rules: ['Give one answer per player, from four syllables down to one. English and Mandarin both count. One pass per team.', '队友依次说四、三、二、一个音节的答案。中英文都可以，每队可跳过一次。'] },
   { id: 'sylla', names: ['Syllalocked In', '一人一拍'], group: 'words', options: ['wordMode'], keywords: 'syllocked syllable', rules: ['Two or three players answer in three beats. Say one word or one syllable each, depending on the mode.', '两到三个人接力，用三拍回答。按模式，每拍只能说一个词或一个音节。'] },
   { id: 'contact', names: ['Contact 123', '默契猜词'], group: 'words', options: ['source'], rules: ['The host secretly checks the word. Give clues to other words with the visible prefix. A matching answer on “Contact, 1, 2, 3” earns the next letter if the host fails to block it. Guess the secret word to win.', '主持人先私下看答案。其他人给出同样开头的词语线索；两人倒数后说出相同答案，且主持人没有抢先猜中，就公布下一个字母或音节。猜中秘密词语获胜。'] },
@@ -981,6 +1037,16 @@ function drawSong(mode) {
   return pick(mode === 'zh' ? 'songsZh' : 'songsEn');
 }
 
+function drawTranslation(options, previousSource) {
+  const source = options.translationSource === 'alternate'
+    ? (previousSource === 'zh' ? 'en' : 'zh')
+    : options.translationSource;
+  const decks = translationPrompts[source];
+  const topic = options.translationTopic;
+  const prompts = topic === 'all' ? Object.values(decks).flat() : decks[topic];
+  return { source, prompt: pick(`translation:${source}:${topic}`, prompts) };
+}
+
 function drawTimeline() {
   const events = shuffle(bank.events).slice(0, 4);
   const indices = shuffle([0, 1, 2, 3]);
@@ -1016,6 +1082,7 @@ function generate(game, options) {
     case 'pitch': return { text: pick('objects'), buyer: pick('buyers') };
     case 'saying': return { text: pick('scenarios') };
     case 'idiom': return { text: pick('relay') };
+    case 'translation': return { card: drawTranslation(options), correct: 0, passed: 0, scores: [0, 0] };
     case 'running': {
       const [text, answer] = pick('syllables');
       return { text, answer };
@@ -1126,6 +1193,53 @@ function symbolScore(parent, correct, passed) {
   parent.append(node('p', 'round-stat', compact([`${correct} correct · ${passed}/2 passes used`, `答对 ${correct} 题 · 已跳过 ${passed}/2 题`])));
 }
 
+function renderTranslation(parent, item, options) {
+  const { source, prompt } = item.card;
+  titleNote(parent, source === 'zh'
+    ? ['Give clues in English · Guess in Mandarin', '用英文提示 · 用中文猜']
+    : ['Give clues in Mandarin · Guess in English', '用中文提示 · 用英文猜']);
+  textNote(parent, ['Only the clue-giver should see the prompt.', '题目只给出题者看。']);
+  showAnswer(parent, item, ['Show original', '看原文'], (box) => {
+    const line = node('p', 'prompt', prompt);
+    line.lang = source === 'zh' ? 'zh-Hans' : 'en';
+    box.append(line);
+  });
+
+  const advance = () => {
+    item.card = drawTranslation(options, source);
+    item.revealed = false;
+    refresh('revealed');
+  };
+  const actions = node('div', 'inline-actions');
+  if (options.translationMode === 'timed') {
+    symbolScore(parent, item.correct, item.passed);
+    actions.append(
+      control(compact(['Correct · next', '答对·下一题']), () => {
+        item.correct += 1;
+        advance();
+      }, { primary: true }),
+      control(compact(['Pass', '跳过']), () => {
+        item.passed += 1;
+        advance();
+      }, { disabled: item.passed >= 2 }),
+    );
+  } else {
+    const [first, second] = item.scores;
+    parent.append(node('p', 'round-stat', compact([
+      `Team 1 ${first} · Team 2 ${second}`,
+      `1 队 ${first} 分 · 2 队 ${second} 分`,
+    ])));
+    item.scores.forEach((_, index) => {
+      actions.append(control(compact([`Team ${index + 1} +1`, `${index + 1} 队 +1`]), () => {
+        item.scores[index] += 1;
+        advance();
+      }, { primary: true }));
+    });
+    actions.append(control(compact(['No correct guess', '无人答对']), advance));
+  }
+  parent.append(actions);
+}
+
 function renderCode(parent, item) {
   const names = { red: ['Red', '红队'], blue: ['Blue', '蓝队'], neutral: ['Neutral', '中立'], loss: ['Loss', '淘汰'] };
   const red = item.roles.filter((role, i) => role === 'red' && !item.open.has(i)).length;
@@ -1196,6 +1310,7 @@ function renderStage() {
       tiles(parent, item.letters);
       break;
     case 'charades': renderCharades(parent, item, config); break;
+    case 'translation': renderTranslation(parent, item, config); break;
     case 'whispers':
     case 'heads':
     case 'karaoke':
@@ -1362,7 +1477,8 @@ function renderHeading() {
   $('rules-en').hidden = lang === 'zh';
   $('rules-zh').hidden = lang === 'en';
   $('menu').textContent = lang === 'zh' ? '选择游戏 ▾' : 'Choose a game ▾';
-  $('draw').textContent = game.id === 'code' ? compact(['Draw board', '抽卡片']) : compact(['Draw', '抽取']);
+  const drawLabels = { code: ['Draw board', '抽卡片'], translation: ['New round', '新一轮'] };
+  $('draw').textContent = compact(drawLabels[game.id] ?? ['Draw', '抽取']);
 }
 
 function renderOptions() {
@@ -1410,6 +1526,10 @@ function selectGame(game) {
 }
 
 function draw() {
+  if (state.game.id === 'translation' && state.config.translationMode === 'timed') {
+    $('duration').value = String(state.game.time);
+    resetTimer();
+  }
   state.item = generate(state.game, state.config);
   renderStage();
   $('announce').textContent = compact(['New draw ready.', '已抽出新题。']);
