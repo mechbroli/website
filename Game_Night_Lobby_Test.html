@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Night · Lobby Test</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #2b1b1e; background: #f6eee6; }
+  body { margin: 0; }
+  main { max-width: 42rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3rem); }
+  h1 { color: #831d30; font: 700 clamp(2.2rem, 8vw, 4.5rem)/1 Georgia, serif; margin: .2em 0; }
+  h2 { margin: 0 0 .65rem; }
+  p { line-height: 1.5; }
+  .panel { background: #fffaf4; border: 1px solid #e1d1c4; border-radius: 1rem; margin-block: 1rem; padding: 1.25rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+  label { display: grid; gap: .4rem; margin: .8rem 0; font-weight: 650; }
+  input { box-sizing: border-box; width: 100%; border: 1px solid #a78e85; border-radius: .45rem; background: white; padding: .65rem .75rem; font: inherit; color: inherit; }
+  button, .button { padding: .65rem .9rem; min-height: 2.75rem; box-sizing: border-box; border: 1px solid #831d30; border-radius: .55rem; background: #831d30; color: white; font: 650 1rem system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  .secondary { color: #831d30; background: transparent; }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 3px solid #324396; outline-offset: 3px; }
+  #status { min-height: 1.5em; }
+  #status[data-error] { color: #831d30; font-weight: 650; }
+  #room-code { display: block; overflow-wrap: anywhere; font-size: clamp(1.6rem, 7vw, 3.3rem); letter-spacing: .14em; font-weight: 750; }
+  #players { padding-left: 1.25rem; }
+  #players li { margin: .35rem 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Game Night</h1>
+  <p>Live lobby test · 联机大厅测试</p>
+  <section class="panel" id="setup" hidden>
+    <div id="create">
+      <button id="host-button" type="button">Host a room · 创建房间</button>
+    </div>
+    <form id="join">
+      <label>Room code · 房间码
+        <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      </label>
+      <label>Nickname · 昵称
+        <input id="nickname" maxlength="24" autocomplete="off" required>
+      </label>
+      <button class="secondary" type="submit">Join room · 加入房间</button>
+    </form>
+  </section>
+  <section class="panel" id="lobby" hidden>
+    <h2 id="view-label"></h2>
+    <span id="room-code"></span>
+    <p id="round"></p>
+    <p id="player-count"></p>
+    <ul id="players"></ul>
+    <div id="host-controls" hidden>
+      <label>Player invitation link · 玩家邀请链接
+        <input id="invitation" readonly>
+      </label>
+      <div class="actions">
+        <button id="advance" type="button">Next round · 下一轮</button>
+        <a id="display-link" class="button secondary" target="_blank" rel="noopener">Open TV view · 打开电视画面</a>
+        <button id="end" class="secondary" type="button">End test room · 结束房间</button>
+      </div>
+    </div>
+  </section>
+  <p id="status" role="status">Loading Firebase… If this message persists, check your internet connection and open the published GitHub Pages link.</p>
+  <p><a id="home" href="./Game_Night_Lobby_Test.html" hidden>Back to lobby setup · 返回大厅</a></p>
+</main>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+  import { child, getDatabase, get, onValue, ref, remove, runTransaction, set } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+  const app = initializeApp({
+    apiKey: "AIzaSyCiFmKjoubfKJTyzE2AAh3U7_bJ8kwgrM8",
+    authDomain: "game-night-fam.firebaseapp.com",
+    databaseURL: "https://game-night-fam-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "game-night-fam",
+    appId: "1:647618160421:web:e92c5bb99f1242ce14dccc"
+  });
+  const auth = getAuth(app);
+  const database = getDatabase(app);
+  const byId = (id) => document.getElementById(id);
+  const roomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const roomCodePattern = /^[A-HJ-NP-Z2-9]{8}$/;
+  const params = new URLSearchParams(location.search);
+  const lobby = byId("lobby");
+  const setup = byId("setup");
+  const status = byId("status");
+  const form = byId("join");
+  const codeInput = byId("code");
+  const viewLabels = {
+    host: "Host · 主持人",
+    display: "TV view · 电视画面",
+    player: "Player · 玩家"
+  };
+  let roomReference;
+  let busy = false;
+
+  function message(text, error = false) {
+    status.textContent = text;
+    status.toggleAttribute("data-error", error);
+  }
+
+  async function operate(button, task) {
+    if (busy) return;
+    busy = true;
+    if (button) button.disabled = true;
+    message("Connecting… · 连接中…");
+    try {
+      await task();
+    } catch (error) {
+      const code = String(error?.code || "").toLowerCase();
+      if (code === "auth/operation-not-allowed") {
+        message("Enable Anonymous under Firebase Authentication → Sign-in method.", true);
+      } else if (code === "permission_denied" || code === "permission-denied") {
+        message("Firebase denied this action. Check that the lobby test rules are published and the room is still open.", true);
+      } else {
+        message(error instanceof Error ? error.message : "Unable to connect to the room.", true);
+      }
+    } finally {
+      if (button) button.disabled = false;
+      busy = false;
+    }
+  }
+
+  async function getUser() {
+    await auth.authStateReady();
+    if (auth.currentUser) return auth.currentUser;
+    return (await signInAnonymously(auth)).user;
+  }
+
+  function linkFor(view, code) {
+    const url = new URL(location.pathname, location.href);
+    url.searchParams.set(view, code);
+    return url;
+  }
+
+  function watchRoom(code, view, snapshot) {
+    lobby.hidden = false;
+    setup.hidden = true;
+    byId("view-label").textContent = viewLabels[view];
+    byId("room-code").textContent = code;
+    byId("host-controls").hidden = view !== "host";
+    byId("home").hidden = false;
+
+    if (view === "host") {
+      byId("invitation").value = linkFor("join", code).href;
+      byId("display-link").href = linkFor("display", code).href;
+      history.replaceState(null, "", linkFor("host", code));
+    }
+
+    function render(current) {
+      const room = current.val();
+      if (!room) {
+        lobby.hidden = true;
+        message("This test room has ended. · 测试房间已结束。");
+        return;
+      }
+      const names = Object.values(room.players ?? {}).sort((a, b) => a.localeCompare(b));
+      byId("round").textContent = room.round ? `Round ${room.round} · 第 ${room.round} 轮` : "Waiting to start · 等待开始";
+      byId("player-count").textContent = `${names.length} joined · ${names.length} 人已加入`;
+      byId("players").replaceChildren(...names.map((name) => {
+        const item = document.createElement("li");
+        item.textContent = name;
+        return item;
+      }));
+      message("Connected · 已连接");
+    }
+
+    render(snapshot);
+    onValue(roomReference, render, () => message("The connection was denied. Check the Firebase rules.", true));
+  }
+
+  async function findRoom(code) {
+    if (!roomCodePattern.test(code)) throw new Error("Enter the 8-character code shown by the host.");
+    const target = ref(database, `lobbyTests/${code}`);
+    const snapshot = await get(target);
+    if (!snapshot.exists()) throw new Error("No open room matches that code.");
+    return { target, snapshot };
+  }
+
+  byId("host-button").addEventListener("click", (event) => operate(event.currentTarget, async () => {
+    const user = await getUser();
+    const random = crypto.getRandomValues(new Uint8Array(8));
+    const code = Array.from(random, (byte) => roomAlphabet[byte % roomAlphabet.length]).join("");
+    const target = ref(database, `lobbyTests/${code}`);
+    await set(target, { host: user.uid, round: 0 });
+    roomReference = target;
+    watchRoom(code, "host", await get(target));
+  }));
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    operate(form.querySelector("button"), async () => {
+      const code = codeInput.value.trim().toUpperCase();
+      const name = byId("nickname").value.trim();
+      if (!name) throw new Error("Enter a nickname.");
+      const user = await getUser();
+      const { target } = await findRoom(code);
+      await set(ref(database, `lobbyTests/${code}/players/${user.uid}`), name);
+      roomReference = target;
+      watchRoom(code, "player", await get(target));
+    });
+  });
+
+  byId("advance").addEventListener("click", (event) => operate(event.currentTarget, async () => {
+    const result = await runTransaction(child(roomReference, "round"), (round) => {
+      if (typeof round === "number" && round < 999) return round + 1;
+    }, { applyLocally: false });
+    if (!result.committed) throw new Error("The room is closed or has reached the last test round.");
+  }));
+
+  byId("end").addEventListener("click", (event) => {
+    if (window.confirm("Close this room for everyone?")) {
+      operate(event.currentTarget, () => remove(roomReference));
+    }
+  });
+  byId("invitation").addEventListener("focus", (event) => event.currentTarget.select());
+
+  const requestedView = params.has("display") ? "display" : params.has("host") ? "host" : null;
+  if (requestedView) {
+    byId("home").hidden = false;
+    operate(null, async () => {
+      const user = await getUser();
+      const code = params.get(requestedView).toUpperCase();
+      const { target, snapshot } = await findRoom(code);
+      if (requestedView === "host" && snapshot.child("host").val() !== user.uid) {
+        throw new Error("Open the host link in the browser that created the room.");
+      }
+      roomReference = target;
+      watchRoom(code, requestedView, snapshot);
+    });
+  } else {
+    codeInput.value = (params.get("join") || "").toUpperCase();
+    byId("create").hidden = params.has("join");
+    setup.hidden = false;
+    if (location.protocol === "file:") {
+      message("Publish this file on GitHub Pages before testing across devices.");
+    } else {
+      message("Create a room or enter a code to join.");
+    }
+  }
+</script>
+</body>
+</html>
