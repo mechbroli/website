@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Night · Word Grid</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #2b1b1e; background: #f6eee6; }
+  body { margin: 0; }
+  main { max-width: 62rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3rem); }
+  h1 { color: #831d30; font: 700 clamp(2.2rem, 8vw, 4.5rem)/1 Georgia, serif; margin: .2em 0; }
+  h2 { margin: 0 0 .65rem; }
+  p { line-height: 1.5; }
+  .panel { background: #fffaf4; border: 1px solid #e1d1c4; border-radius: 1rem; margin-block: 1rem; padding: 1.25rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+  label { display: grid; gap: .4rem; margin: .8rem 0; font-weight: 650; }
+  input { box-sizing: border-box; width: 100%; border: 1px solid #a78e85; border-radius: .45rem; background: white; padding: .65rem .75rem; font: inherit; color: inherit; }
+  select { max-width: 100%; padding: .6rem; font: inherit; color: inherit; }
+  button, .button { padding: .65rem .9rem; min-height: 2.75rem; box-sizing: border-box; border: 1px solid #831d30; border-radius: .55rem; background: #831d30; color: white; font: 650 1rem system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  .secondary { color: #831d30; background: transparent; }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 3px solid #324396; outline-offset: 3px; }
+  #status { min-height: 1.5em; }
+  #status[data-error] { color: #831d30; font-weight: 650; }
+  #room-code { display: block; overflow-wrap: anywhere; font-size: clamp(1.6rem, 7vw, 3.3rem); letter-spacing: .14em; font-weight: 750; }
+  #players { padding-left: 1.25rem; }
+  #players li { margin: .35rem 0; overflow-wrap: anywhere; }
+  .board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.3rem, 1vw, .7rem); }
+  .cell { min-width: 0; min-height: clamp(4.25rem, 10vw, 7.6rem); display: grid; align-content: center; justify-items: center; gap: .2rem; text-align: center; padding: .25rem; border: 1px solid #a78e85; border-radius: .55rem; background: #fffaf4; color: #2b1b1e; overflow-wrap: anywhere; }
+  .cell strong { font-size: clamp(.8rem, 2.8vw, 1.65rem); }
+  .cell small { font-size: clamp(.67rem, 1.7vw, 1rem); }
+  .cell[disabled] { opacity: 1; cursor: default; }
+  .cell[data-role="red"] { background: #94273c; color: white; border-color: #94273c; }
+  .cell[data-role="blue"] { background: #25507f; color: white; border-color: #25507f; }
+  .cell[data-role="neutral"] { background: #e5d4ba; color: #392a18; border-color: #a78e85; }
+  .cell[data-role="loss"] { background: #28252a; color: white; border-color: #28252a; }
+  .cell[data-revealed] { box-shadow: inset 0 0 0 .2rem currentColor; }
+  #play-tools { margin-top: 1.1rem; }
+  #board-status { margin-top: 0; }
+  body[data-view="display"] #home, body[data-view="display"] #player-count,
+  body[data-view="display"] #players { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Game Night</h1>
+  <p>Word Grid · 联机词语棋盘</p>
+  <section class="panel" id="setup" hidden>
+    <div id="create">
+      <button id="host-button" type="button">Host a room · 创建房间</button>
+    </div>
+    <form id="join">
+      <label>Room code · 房间码
+        <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      </label>
+      <label>Nickname · 昵称
+        <input id="nickname" maxlength="24" autocomplete="off" required>
+      </label>
+      <button class="secondary" type="submit">Join room · 加入房间</button>
+    </form>
+  </section>
+  <section class="panel" id="lobby" hidden>
+    <h2 id="view-label"></h2>
+    <span id="room-code"></span>
+    <p id="player-count"></p>
+    <ul id="players"></ul>
+    <div id="host-controls" hidden>
+      <label>Player invitation link · 玩家邀请链接
+        <input id="invitation" readonly>
+      </label>
+      <div class="actions">
+        <a id="display-link" class="button secondary" target="_blank" rel="noopener">Open TV view · 打开电视画面</a>
+        <button id="end" class="secondary" type="button">End room · 结束房间</button>
+      </div>
+      <div id="play-tools">
+        <label>Clue-giver’s phone · 出题者手机
+          <select id="key-holder"><option value="">Nobody yet · 暂未选择</option></select>
+        </label>
+        <button id="draw-board" type="button">Draw board · 抽卡片</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="play" hidden>
+    <h2 id="board-label">Word grid · 词语棋盘</h2>
+    <p id="board-status" aria-live="polite"></p>
+    <div class="board" id="board" aria-labelledby="board-label"></div>
+  </section>
+  <p id="status" role="status">Loading Firebase… If this message persists, check your internet connection and open the published GitHub Pages link.</p>
+  <p><a id="home" href="./Game_Night_Word_Grid.html" hidden>Back to lobby setup · 返回大厅</a></p>
+</main>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+  import { child, getDatabase, get, onValue, ref, runTransaction, set, update } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+  const app = initializeApp({
+    apiKey: "AIzaSyCiFmKjoubfKJTyzE2AAh3U7_bJ8kwgrM8",
+    authDomain: "game-night-fam.firebaseapp.com",
+    databaseURL: "https://game-night-fam-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "game-night-fam",
+    appId: "1:647618160421:web:e92c5bb99f1242ce14dccc"
+  });
+  const auth = getAuth(app);
+  const database = getDatabase(app);
+  const byId = (id) => document.getElementById(id);
+  const roomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const roomCodePattern = /^[A-HJ-NP-Z2-9]{8}$/;
+  const params = new URLSearchParams(location.search);
+  const lobby = byId("lobby");
+  const setup = byId("setup");
+  const status = byId("status");
+  const form = byId("join");
+  const codeInput = byId("code");
+  const viewLabels = {
+    host: "Host · 主持人",
+    display: "TV view · 电视画面",
+    player: "Player · 玩家"
+  };
+  let roomReference;
+  let gameReference;
+  let screen;
+  let game;
+  let keyHolder;
+  let busy = false;
+
+  function message(text, error = false) {
+    status.textContent = text;
+    status.toggleAttribute("data-error", error);
+  }
+
+  async function operate(button, task) {
+    if (busy) return;
+    busy = true;
+    if (button) button.disabled = true;
+    message("Connecting… · 连接中…");
+    try {
+      await task();
+    } catch (error) {
+      const code = String(error?.code || "").toLowerCase();
+      if (code === "auth/operation-not-allowed") {
+        message("Enable Anonymous under Firebase Authentication → Sign-in method.", true);
+      } else if (code === "permission_denied" || code === "permission-denied") {
+        message("Firebase denied this action. Check that the Word Grid rules are published and the room is still open.", true);
+      } else {
+        message(error instanceof Error ? error.message : "Unable to connect to the room.", true);
+      }
+    } finally {
+      if (button) button.disabled = false;
+      busy = false;
+    }
+  }
+
+  async function getUser() {
+    await auth.authStateReady();
+    if (auth.currentUser) return auth.currentUser;
+    return (await signInAnonymously(auth)).user;
+  }
+
+  function linkFor(view, code) {
+    const url = new URL(location.pathname, location.href);
+    url.searchParams.set(view, code);
+    return url;
+  }
+
+  function watchRoom(code, view, snapshot, uid) {
+    gameReference = ref(database, `wordGrid/${code}`);
+    screen = view;
+    document.body.dataset.view = view;
+    const stopGame = watchGame(view, uid);
+    lobby.hidden = false;
+    setup.hidden = true;
+    byId("view-label").textContent = viewLabels[view];
+    byId("room-code").textContent = code;
+    byId("host-controls").hidden = view !== "host";
+    byId("home").hidden = false;
+
+    if (view === "host") {
+      byId("invitation").value = linkFor("join", code).href;
+      byId("display-link").href = linkFor("display", code).href;
+      history.replaceState(null, "", linkFor("host", code));
+    }
+
+    function render(current) {
+      const room = current.val();
+      if (!room) {
+        lobby.hidden = true;
+        stopGame();
+        byId("play").hidden = true;
+        message("This room has ended. · 房间已结束。");
+        return;
+      }
+      const players = Object.entries(room.players ?? {}).sort((a, b) => a[1].localeCompare(b[1]));
+      const names = players.map(([, name]) => name);
+      if (view === "host") {
+        const select = byId("key-holder");
+        const options = [["", "Nobody yet · 暂未选择"], ...players.filter(([id]) => id !== uid)];
+        select.replaceChildren(...options.map(([id, name]) => {
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = name;
+          return option;
+        }));
+        select.value = keyHolder ?? "";
+      }
+      byId("player-count").textContent = `${names.length} joined · ${names.length} 人已加入`;
+      byId("players").replaceChildren(...names.map((name) => {
+        const item = document.createElement("li");
+        item.textContent = name;
+        return item;
+      }));
+      message("Connected · 已连接");
+    }
+
+    render(snapshot);
+    onValue(roomReference, render, () => message("The connection was denied. Check the Firebase rules.", true));
+  }
+
+  async function findRoom(code) {
+    if (!roomCodePattern.test(code)) throw new Error("Enter the 8-character code shown by the host.");
+    const target = ref(database, `lobbyTests/${code}`);
+    const snapshot = await get(target);
+    if (!snapshot.exists()) throw new Error("No open room matches that code.");
+    return { target, snapshot };
+  }
+
+  byId("host-button").addEventListener("click", (event) => operate(event.currentTarget, async () => {
+    const user = await getUser();
+    const random = crypto.getRandomValues(new Uint8Array(8));
+    const code = Array.from(random, (byte) => roomAlphabet[byte % roomAlphabet.length]).join("");
+    const target = ref(database, `lobbyTests/${code}`);
+    await set(target, { host: user.uid, round: 0 });
+    roomReference = target;
+    watchRoom(code, "host", await get(target), user.uid);
+  }));
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    operate(form.querySelector("button"), async () => {
+      const code = codeInput.value.trim().toUpperCase();
+      const name = byId("nickname").value.trim();
+      if (!name) throw new Error("Enter a nickname.");
+      const user = await getUser();
+      const { target } = await findRoom(code);
+      await set(ref(database, `lobbyTests/${code}/players/${user.uid}`), name);
+      roomReference = target;
+      watchRoom(code, "player", await get(target), user.uid);
+    });
+  });
+
+  byId("end").addEventListener("click", (event) => {
+    if (window.confirm("Close this room for everyone?")) {
+      operate(event.currentTarget, () => update(ref(database), {
+        [`lobbyTests/${roomReference.key}`]: null,
+        [`wordGrid/${roomReference.key}`]: null
+      }));
+    }
+  });
+  byId("invitation").addEventListener("focus", (event) => event.currentTarget.select());
+
+  const wordDeck = [
+    ["Anchor", "船锚"],
+    ["Apple", "苹果"],
+    ["Artist", "画家"],
+    ["Beach", "海滩"],
+    ["Bee", "蜜蜂"],
+    ["Bell", "铃铛"],
+    ["Bicycle", "自行车"],
+    ["Bird", "鸟"],
+    ["Bridge", "桥"],
+    ["Brush", "刷子"],
+    ["Button", "纽扣"],
+    ["Cake", "蛋糕"],
+    ["Camera", "相机"],
+    ["Candle", "蜡烛"],
+    ["Captain", "船长"],
+    ["Carrot", "胡萝卜"],
+    ["Cave", "山洞"],
+    ["Chair", "椅子"],
+    ["Cloud", "云"],
+    ["Coin", "硬币"],
+    ["Compass", "指南针"],
+    ["Crown", "王冠"],
+    ["Dolphin", "海豚"],
+    ["Door", "门"],
+    ["Dragon", "龙"],
+    ["Drum", "鼓"],
+    ["Duck", "鸭子"],
+    ["Earth", "地球"],
+    ["Engine", "引擎"],
+    ["Feather", "羽毛"],
+    ["Fire", "火"],
+    ["Fish", "鱼"],
+    ["Flower", "花"],
+    ["Forest", "森林"],
+    ["Frog", "青蛙"],
+    ["Garden", "花园"],
+    ["Giraffe", "长颈鹿"],
+    ["Glove", "手套"],
+    ["Grandma", "奶奶"],
+    ["Grass", "草"],
+    ["Hat", "帽子"],
+    ["Honey", "蜂蜜"],
+    ["Ice", "冰"],
+    ["Island", "岛"],
+    ["Key", "钥匙"],
+    ["Kitchen", "厨房"],
+    ["Kite", "风筝"],
+    ["Lantern", "灯笼"],
+    ["Leaf", "叶子"],
+    ["Lemon", "柠檬"],
+    ["Library", "图书馆"],
+    ["Light", "光"],
+    ["Moon", "月亮"],
+    ["Mountain", "山"],
+    ["Mug", "马克杯"],
+    ["Noodles", "面条"],
+    ["Orange", "橙子"],
+    ["Panda", "熊猫"],
+    ["Paper", "纸"],
+    ["Pen", "笔"],
+    ["Penguin", "企鹅"],
+    ["Pillow", "枕头"],
+    ["Pineapple", "菠萝"],
+    ["Planet", "行星"],
+    ["Plate", "盘子"],
+    ["Pocket", "口袋"],
+    ["Popcorn", "爆米花"],
+    ["Rabbit", "兔子"],
+    ["Rain", "雨"],
+    ["Ring", "戒指"],
+    ["River", "河"],
+    ["Robot", "机器人"],
+    ["Rocket", "火箭"],
+    ["Rope", "绳子"],
+    ["Salt", "盐"],
+    ["School", "学校"],
+    ["Shadow", "影子"],
+    ["Shell", "贝壳"],
+    ["Shoe", "鞋"],
+    ["Snow", "雪"],
+    ["Spoon", "勺子"],
+    ["Star", "星星"],
+    ["Stone", "石头"],
+    ["Sun", "太阳"],
+    ["Table", "桌子"],
+    ["Tea", "茶"],
+    ["Tent", "帐篷"],
+    ["Tiger", "老虎"],
+    ["Train", "火车"],
+    ["Tree", "树"],
+    ["Turtle", "乌龟"],
+    ["Umbrella", "雨伞"],
+    ["Watch", "手表"],
+    ["Window", "窗户"],
+    ["Wind", "风"],
+    ["Apron", "围裙"],
+    ["Aunt", "阿姨"],
+    ["Balance", "平衡"],
+    ["Bamboo", "竹子"],
+    ["Bank", "银行"],
+    ["Basket", "篮子"],
+    ["Bat", "蝙蝠"],
+    ["Bean", "豆子"],
+    ["Bin", "垃圾桶"],
+    ["Blanket", "毯子"],
+    ["Boat", "船"],
+    ["Bookstore", "书店"],
+    ["Bottle", "瓶子"],
+    ["Box", "盒子"],
+    ["Bread", "面包"],
+    ["Bubble", "泡泡"],
+    ["Bus", "公交车"],
+    ["Butter", "黄油"],
+    ["Cabin", "小木屋"],
+    ["Calendar", "日历"],
+    ["Castle", "城堡"],
+    ["Chain", "链条"],
+    ["Chalk", "粉笔"],
+    ["Chess", "国际象棋"],
+    ["Chest", "箱子"],
+    ["Chopsticks", "筷子"],
+    ["Clock", "时钟"],
+    ["Coat", "外套"],
+    ["Confetti", "彩纸屑"],
+    ["Cookie", "饼干"],
+    ["Coral", "珊瑚"],
+    ["Curtain", "窗帘"],
+    ["Diamond", "钻石"],
+    ["Diary", "日记"],
+    ["Dinner", "晚餐"],
+    ["Donut", "甜甜圈"],
+    ["Drawer", "抽屉"],
+    ["Dumpling", "饺子"],
+    ["Envelope", "信封"],
+    ["Fence", "栅栏"],
+    ["Film", "电影"],
+    ["Flag", "旗子"],
+    ["Fox", "狐狸"],
+    ["Fridge", "冰箱"],
+    ["Ghost", "鬼"],
+    ["Grapes", "葡萄"],
+    ["Harbour", "港口"],
+    ["Helmet", "头盔"],
+    ["Hook", "钩子"],
+    ["Horse", "马"],
+    ["Keyhole", "钥匙孔"],
+    ["Ladder", "梯子"],
+    ["Laneway", "小巷"],
+    ["Lock", "锁"],
+    ["Lorry", "卡车"],
+    ["Mango", "芒果"],
+    ["Map", "地图"],
+    ["Marble", "弹珠"],
+    ["Mask", "面具"],
+    ["Medal", "奖牌"],
+    ["Mirror", "镜子"],
+    ["Nest", "鸟巢"],
+    ["Notebook", "笔记本"],
+    ["Oven", "烤箱"],
+    ["Package", "包裹"],
+    ["Paint", "颜料"],
+    ["Palace", "宫殿"],
+    ["Parrot", "鹦鹉"],
+    ["Passport", "护照"],
+    ["Paw", "爪子"],
+    ["Peach", "桃子"],
+    ["Pear", "梨"],
+    ["Pepper", "胡椒"],
+    ["Picnic", "野餐"],
+    ["Ping-pong", "乒乓球"],
+    ["Pirate", "海盗"],
+    ["Pizza", "披萨"],
+    ["Puzzle", "谜题"],
+    ["Raincoat", "雨衣"],
+    ["Receipt", "收据"],
+    ["Ribbon", "丝带"],
+    ["Sail", "船帆"],
+    ["Sauce", "酱汁"],
+    ["Scarf", "围巾"],
+    ["Scissors", "剪刀"],
+    ["Scooter", "滑板车"],
+    ["Shark", "鲨鱼"],
+    ["Shelf", "架子"],
+    ["Slide", "滑梯"],
+    ["Sponge", "海绵"],
+    ["Suitcase", "行李箱"],
+    ["Swing", "秋千"],
+    ["Tag", "标签"],
+    ["Temple", "寺庙"],
+    ["Ticket", "门票"],
+    ["Toothbrush", "牙刷"],
+    ["Tram", "电车"],
+    ["Trolley", "手推车"],
+    ["Trumpet", "小号"],
+    ["Tunnel", "隧道"],
+    ["Violin", "小提琴"],
+    ["Wave", "波浪"],
+    ["Wheel", "轮子"],
+    ["Whistle", "哨子"],
+    ["Wings", "翅膀"],
+    ["Yoghurt", "酸奶"],
+    ["Zebra", "斑马"],
+  ];
+
+  const roleLabels = {
+    red: "Red · 红队",
+    blue: "Blue · 蓝队",
+    neutral: "Neutral · 中立",
+    loss: "Loss · 淘汰"
+  };
+
+  function shuffle(items) {
+    const result = [...items];
+    for (let index = result.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(Math.random() * (index + 1));
+      [result[index], result[other]] = [result[other], result[index]];
+    }
+    return result;
+  }
+
+  function boardProgress(board, revealed) {
+    const roles = Object.keys(board.opened ?? {}).map((cell) => revealed.get(cell));
+    const red = (board.start === "red" ? 6 : 5) - roles.filter((role) => role === "red").length;
+    const blue = (board.start === "blue" ? 6 : 5) - roles.filter((role) => role === "blue").length;
+    return { red, blue, loss: roles.includes("loss"), pending: roles.includes(undefined) };
+  }
+
+  function watchGame(view, uid) {
+    let boardId;
+    let privateRoles;
+    let privateRequest;
+    let keyError = false;
+    let revealError = false;
+    let active = true;
+    const revealed = new Map();
+    const pending = new Set();
+    const play = byId("play");
+
+    function render() {
+      play.hidden = !game;
+      if (!game) return;
+      const board = game;
+      const showingKey = view === "player" && keyHolder === uid;
+      const progress = boardProgress(board, revealed);
+      const ended = progress.loss || progress.red === 0 || progress.blue === 0;
+      byId("board-label").textContent = showingKey ? "Private key · 秘密答案表" : "Word grid · 词语棋盘";
+      const start = board.start === "red" ? "Red starts · 红队先开始" : "Blue starts · 蓝队先开始";
+      const remaining = `${progress.red} red left · ${progress.blue} blue left / 红队剩 ${progress.red} 张 · 蓝队剩 ${progress.blue} 张`;
+      let summary = board.opened ? remaining : start;
+      if (progress.loss) summary = "Loss card revealed · 翻到淘汰牌";
+      else if (progress.red === 0) summary = "Red wins · 红队获胜";
+      else if (progress.blue === 0) summary = "Blue wins · 蓝队获胜";
+      else if (revealError) summary = "A revealed card couldn’t load. Reload to reconnect. · 翻牌加载失败，请刷新。";
+      else if (progress.pending) summary = "Revealing card… · 正在翻牌…";
+      if (showingKey && !privateRoles) {
+        summary = keyError ? "Couldn’t load the key. Reload to reconnect. · 答案表加载失败，请刷新。" : "Loading private key… · 正在加载秘密答案表…";
+      }
+      byId("board-status").textContent = summary;
+
+      const boardElement = byId("board");
+      const focused = document.activeElement?.dataset.cell;
+      const canReveal = view === "host" && !ended && !progress.pending;
+      boardElement.replaceChildren(...board.words.map(([en, zh], index) => {
+        const cellId = `c${index}`;
+        const opened = !!board.opened?.[cellId];
+        const tile = document.createElement(view === "host" ? "button" : "div");
+        tile.className = "cell";
+        tile.dataset.cell = cellId;
+        if (view === "host") {
+          tile.type = "button";
+          tile.disabled = opened || !canReveal;
+          tile.addEventListener("click", () => operate(null, async () => {
+            const ref = child(gameReference, "public/board");
+            const result = await runTransaction(ref, (current) => {
+              if (current?.id !== board.id || current.opened?.[cellId]) return;
+              const check = boardProgress(current, revealed);
+              if (check.pending || check.loss || check.red === 0 || check.blue === 0) return;
+              return { ...current, opened: { ...current.opened, [cellId]: true } };
+            }, { applyLocally: false });
+            if (!result.committed) throw new Error("The board changed. Choose an available card.");
+            message("Connected · 已连接");
+          }));
+        }
+        if (opened) tile.dataset.revealed = "";
+        const role = showingKey ? privateRoles?.[cellId] ?? revealed.get(cellId) : revealed.get(cellId);
+        const english = document.createElement("strong");
+        english.textContent = en;
+        const chinese = document.createElement("small");
+        chinese.lang = "zh-Hans";
+        chinese.textContent = zh;
+        tile.append(english, chinese);
+        if (role) {
+          tile.dataset.role = role;
+          const label = document.createElement("small");
+          label.textContent = roleLabels[role];
+          tile.append(label);
+        }
+        return tile;
+      }));
+      if (focused && canReveal) boardElement.querySelector(`[data-cell="${focused}"]:enabled`)?.focus();
+    }
+
+    function requestReveals(board) {
+      for (const cellId of Object.keys(board.opened ?? {})) {
+        if (revealed.has(cellId) || pending.has(cellId)) continue;
+        pending.add(cellId);
+        get(child(gameReference, `keys/${board.id}/${cellId}`)).then((snapshot) => {
+          if (!active || game?.id !== board.id) return;
+          const role = snapshot.val();
+          if (Object.hasOwn(roleLabels, role)) revealed.set(cellId, role);
+          else revealError = true;
+          render();
+        }).catch(() => {
+          if (!active || game?.id !== board.id) return;
+          revealError = true;
+          render();
+        });
+      }
+    }
+
+    function requestKey(board) {
+      const wanted = view === "player" && keyHolder === uid;
+      if (!wanted) {
+        privateRequest = undefined;
+        privateRoles = undefined;
+        keyError = false;
+        return;
+      }
+      if (privateRequest) return;
+      const request = {};
+      privateRequest = request;
+      get(child(gameReference, `keys/${board.id}`)).then((snapshot) => {
+        if (!active || privateRequest !== request) return;
+        privateRoles = snapshot.val();
+        keyError = !privateRoles;
+        render();
+      }).catch(() => {
+        if (!active || privateRequest !== request) return;
+        keyError = true;
+        render();
+      });
+    }
+
+    const stop = onValue(child(gameReference, "public"), (snapshot) => {
+      if (!active) return;
+      const value = snapshot.val();
+      game = value?.board;
+      keyHolder = value?.holder;
+      if (view === "host") byId("key-holder").value = keyHolder ?? "";
+      if (game?.id !== boardId) {
+        boardId = game?.id;
+        privateRequest = undefined;
+        privateRoles = undefined;
+        keyError = false;
+        revealError = false;
+        revealed.clear();
+        pending.clear();
+      }
+      if (game) {
+        requestReveals(game);
+        requestKey(game);
+      }
+      render();
+    }, () => {
+      if (active && lobby.hidden === false) message("Can’t load this board. Check that the Word Grid rules were published.", true);
+    });
+    return () => {
+      active = false;
+      stop();
+      game = undefined;
+    };
+  }
+
+  byId("key-holder").addEventListener("change", (event) => {
+    const select = event.currentTarget;
+    const choice = select.value;
+    select.value = keyHolder ?? "";
+    operate(select, async () => {
+      await set(child(gameReference, "public/holder"), choice || null);
+      message("Connected · 已连接");
+    });
+  });
+
+  byId("draw-board").addEventListener("click", (event) => {
+    if (game && !window.confirm("Replace the current board?")) return;
+    operate(event.currentTarget, async () => {
+      const currentWords = new Set((game?.words ?? []).map(([en]) => en));
+      const words = shuffle(wordDeck.filter(([en]) => !currentWords.has(en))).slice(0, 16);
+      const start = Math.random() < 0.5 ? "red" : "blue";
+      const roles = shuffle([...Array(5).fill("red"), ...Array(5).fill("blue"), start, ...Array(4).fill("neutral"), "loss"]);
+      const key = Object.fromEntries(roles.map((role, index) => [`c${index}`, role]));
+      const id = crypto.randomUUID();
+      await update(gameReference, { "public/board": { id, start, words }, keys: { [id]: key } });
+      message("Connected · 已连接");
+    });
+  });
+
+  const requestedView = params.has("display") ? "display" : params.has("host") ? "host" : null;
+  if (requestedView) {
+    byId("home").hidden = false;
+    operate(null, async () => {
+      const user = await getUser();
+      const code = params.get(requestedView).toUpperCase();
+      const { target, snapshot } = await findRoom(code);
+      if (requestedView === "host" && snapshot.child("host").val() !== user.uid) {
+        throw new Error("Open the host link in the browser that created the room.");
+      }
+      roomReference = target;
+      watchRoom(code, requestedView, snapshot, user.uid);
+    });
+  } else {
+    codeInput.value = (params.get("join") || "").toUpperCase();
+    byId("create").hidden = params.has("join");
+    setup.hidden = false;
+    if (location.protocol === "file:") {
+      message("Publish this file on GitHub Pages before testing across devices.");
+    } else {
+      message("Create a room or enter a code to join.");
+    }
+  }
+</script>
+</body>
+</html>
