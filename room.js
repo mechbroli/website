@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { child, getDatabase, onValue, ref, runTransaction } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import { child, get, getDatabase, onValue, ref, runTransaction, set } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyCiFmKjoubfKJTyzE2AAh3U7_bJ8kwgrM8",
@@ -55,6 +55,32 @@ export function watchRoom(code, view, receive, reject) {
   const room = roomRef(code);
   const target = view === "tv" ? child(room, "scoreboard") : room;
   return onValue(target, (snapshot) => receive(snapshot.val()), reject);
+}
+
+function guestsRef(code) {
+  if (!roomCodePattern.test(code)) throw new Error("That room code is invalid. · 房间码无效。");
+  return ref(database, `gameNightGuests/${code}`);
+}
+
+export function watchGuests(code, receive, reject) {
+  return onValue(guestsRef(code), (snapshot) => receive(snapshot.val() ?? {}), reject);
+}
+
+export async function joinRoom(code, nickname) {
+  const name = nickname.trim();
+  if (!name || name.length > 24) throw new Error("Enter a nickname with 1–24 characters. · 请输入昵称。");
+  const room = roomRef(code);
+  const user = await connect();
+  if (!(await get(child(room, "scoreboard"))).exists()) {
+    throw new Error("No room matches that code. · 找不到该房间。");
+  }
+  await set(child(guestsRef(code), user.uid), name);
+  return name;
+}
+
+export async function joinedNickname(code) {
+  const user = await connect();
+  return (await get(child(guestsRef(code), user.uid))).val();
 }
 
 export async function changeRoom(code, transform) {

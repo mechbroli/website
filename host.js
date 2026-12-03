@@ -1,6 +1,6 @@
 import {
   changeRoom, connect, createRoom, latestEntries, recordPoints,
-  roomCodePattern, undoPoints, watchConnection, watchRoom
+  roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom
 } from "./room.js";
 
 const byId = (id) => document.getElementById(id);
@@ -10,6 +10,7 @@ let roomCode = params.get(view === "tv" ? "tv" : "room")?.toUpperCase();
 let room;
 let online = false;
 let busy = false;
+let watchingGuests = false;
 const lastRoomKey = "game-night-host:last-room";
 
 function element(tag, text, className) {
@@ -215,6 +216,15 @@ function render(current) {
   renderHistory(entries);
 }
 
+function renderGuests(guests) {
+  const names = Object.values(guests).sort((a, b) => a.localeCompare(b));
+  const list = byId("guests");
+  list.replaceChildren(...names.map((name) => element("li", name)));
+  list.hidden = names.length === 0;
+  byId("guest-empty").textContent = "No online guests yet. · 暂无在线玩家。";
+  byId("guest-empty").hidden = names.length > 0;
+}
+
 function openRoom(code) {
   roomCode = code;
   byId("setup").hidden = true;
@@ -223,9 +233,21 @@ function openRoom(code) {
     byId("room-home").hidden = false;
     byId("tv-link").href = linkFor("tv", code).href;
     byId("tv-link").hidden = false;
+    const invite = new URL("../online/index.html", import.meta.url);
+    invite.searchParams.set("join", code);
+    byId("invite-url").value = invite.href;
+    byId("invite").hidden = false;
   }
   watchRoom(code, view, (snapshot) => {
-    if (view === "host" && snapshot) rememberRoom(code);
+    if (view === "host" && snapshot) {
+      rememberRoom(code);
+      if (!watchingGuests) {
+        watchingGuests = true;
+        watchGuests(code, renderGuests, () => {
+          byId("guest-empty").textContent = "Online guests unavailable. Check the Firebase rules. · 请检查 Firebase 规则。";
+        });
+      }
+    }
     render(snapshot);
   }, (error) => status(errorMessage(error), true));
 }
@@ -286,7 +308,10 @@ byId("undo").addEventListener("click", () => {
 
 async function start() {
   document.body.dataset.view = view;
-  if (view === "tv") byId("subtitle").textContent = "Live scoreboard · 实时记分板";
+  if (view === "tv") {
+    byId("online-home").hidden = true;
+    byId("subtitle").textContent = "Live scoreboard · 实时记分板";
+  }
   await connect();
   watchConnection((connected) => {
     online = connected;
@@ -307,6 +332,8 @@ async function start() {
   }
   byId("setup").hidden = false;
 }
+
+byId("invite-url").addEventListener("focus", (event) => event.currentTarget.select());
 
 start().catch((error) => {
   byId("room-home").hidden = view === "tv";
