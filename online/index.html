@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Game Night · Play online</title>
+  <link rel="stylesheet" href="../game-night-host/style.css">
+  <script type="module" src="./join.js"></script>
+</head>
+<body class="online-page">
+  <main>
+    <header>
+      <a href="../index.html">← Local games · 本地游戏</a>
+      <h1>Play online</h1>
+      <p id="subtitle" lang="zh-Hans">在线游戏</p>
+    </header>
+
+    <section id="portal" class="entry-grid" aria-label="Enter an online room">
+      <a class="panel entry-card" href="../game-night-host/">
+        <strong>HOST <span lang="zh-Hans">主持</span></strong>
+        <span>Create or resume a room, manage teams and keep score.</span>
+      </a>
+      <details id="join-panel" class="panel">
+        <summary class="entry-card">
+          <strong>JOIN <span lang="zh-Hans">加入</span></strong>
+          <span>Enter the room code from your host.</span>
+        </summary>
+        <form id="join-room" class="form-row">
+          <label>Room code · 房间码
+            <input id="join-code" type="text" maxlength="8" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
+          </label>
+          <label>Nickname · 昵称
+            <input id="nickname" type="text" maxlength="24" autocomplete="nickname" required>
+          </label>
+          <button id="join-button" type="submit" disabled>Join room · 加入房间</button>
+        </form>
+      </details>
+    </section>
+
+    <p id="join-status" class="status-line" role="status"></p>
+
+    <section id="joined-room" class="panel" aria-labelledby="joined-title" hidden>
+      <h2 id="joined-title"></h2>
+      <p id="joined-as"></p>
+      <div id="joined-scores" class="score-grid" aria-label="Team scores · 队伍比分"></div>
+      <p><a href="./index.html">← Online menu · 在线菜单</a></p>
+    </section>
+  </main>
+</body>
+</html>

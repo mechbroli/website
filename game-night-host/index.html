@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Game Night · Host</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./host.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a id="online-home" href="../online/index.html">← Play online · 在线游戏</a>
+      <h1>Game Night</h1>
+      <p id="subtitle">Host dashboard · 主持人控制台</p>
+    </header>
+
+    <div class="status-line">
+      <p id="status" role="status">Connecting to Firebase… · 正在连接…</p>
+      <a id="room-home" href="./" hidden>Room setup · 房间设置</a>
+    </div>
+
+    <section class="panel" id="setup" aria-labelledby="setup-title" hidden>
+      <h2 id="setup-title">Start a room · 创建房间</h2>
+      <form id="create-room" class="form-row">
+        <label>Game night name · 活动名称
+          <input id="room-title" maxlength="48" value="Family Game Night" required>
+        </label>
+        <button type="submit">Create room · 创建</button>
+      </form>
+      <a id="resume" hidden>Resume last room · 继续上次房间</a>
+    </section>
+
+    <section class="panel" id="leaderboard" aria-labelledby="room-name" hidden>
+      <div class="section-head">
+        <div>
+          <h2 id="room-name"></h2>
+          <p id="room-code"></p>
+        </div>
+        <a id="tv-link" class="button secondary" target="_blank" rel="noopener" hidden>Open TV scoreboard · 打开电视记分板</a>
+      </div>
+      <label id="invite" hidden>Invite link · 邀请链接 <input id="invite-url" type="url" readonly></label>
+      <div id="scores" class="score-grid"></div>
+    </section>
+
+    <div id="host-controls" class="dashboard" hidden>
+      <section class="panel" aria-labelledby="teams-heading">
+        <h2 id="teams-heading">Teams · 队伍</h2>
+        <form id="add-team" class="form-row">
+          <label>New team · 新队伍 <input id="team-name" maxlength="32" required></label>
+          <button type="submit">Add team · 添加</button>
+        </form>
+        <div id="teams" class="rows"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="players-heading">
+        <h2 id="players-heading">Players · 玩家</h2>
+        <form id="add-player" class="form-row">
+          <label>Nickname · 昵称 <input id="player-name" maxlength="24" required></label>
+          <label>Team · 队伍 <select id="player-team" required></select></label>
+          <button type="submit">Add player · 添加</button>
+        </form>
+        <div id="players" class="rows"></div>
+        <div class="online-guests">
+          <h3>Joined online · 在线加入</h3>
+          <p id="guest-empty">No online guests yet. · 暂无在线玩家。</p>
+          <ul id="guests" hidden></ul>
+        </div>
+      </section>
+
+      <section class="panel history" aria-labelledby="points-heading">
+        <h2 id="points-heading">Points · 记分</h2>
+        <form id="add-points" class="form-row">
+          <label>Team · 队伍 <select id="points-team" required></select></label>
+          <label class="amount">Points · 分数 <input id="points-value" type="number" step="1" min="-999" max="999" value="1" required></label>
+          <label>Reason (optional) · 原因（选填） <input id="points-reason" maxlength="80" placeholder="Word Grid win"></label>
+          <button type="submit">Record points · 记分</button>
+        </form>
+        <div class="section-head history-head">
+          <h3>Recent points · 最近记录</h3>
+          <button id="undo" class="secondary" type="button" disabled>Undo last · 撤销上次</button>
+        </div>
+        <ol id="recent" class="ledger" reversed></ol>
+        <p id="history-empty">No points recorded yet. · 暂无记分。</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
