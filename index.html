@@ -22,10 +22,10 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.53 var(--sans); }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button, select, summary { cursor: pointer; }
 button:disabled { cursor: default; opacity: .52; }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #b44926; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid #b44926; outline-offset: 3px; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
 .masthead { border-bottom: 1px solid var(--line); background: var(--white); }
@@ -50,8 +50,13 @@ h1, h2, h3, p { margin: 0; }
 .sidebar { min-width: 0; }
 .nav-title { display: block; font: 700 20px var(--serif); margin-bottom: 12px; }
 .search { width: 100%; min-height: 43px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; background: var(--white); margin-bottom: 11px; font-size: 14px; }
-.nav-group { margin-top: 13px; }
-.nav-group-title { margin: 3px 0; padding: 0 9px; color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .055em; text-transform: uppercase; }
+.nav-group { margin-top: 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); }
+.nav-group-title { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 9px 10px; color: var(--ink); font-size: 13px; font-weight: 730; list-style: none; }
+.nav-group-title::-webkit-details-marker { display: none; }
+.nav-group-title::after { content: '›'; flex: none; color: var(--muted); font-size: 17px; line-height: 1; }
+.nav-group[open] .nav-group-title::after { transform: rotate(90deg); }
+.nav-group:has(.nav-game[aria-current="true"]) .nav-group-title { color: var(--wine); }
+.nav-group-games { padding: 0 4px 4px; }
 .nav-game { display: block; text-align: left; width: 100%; border: 0; background: transparent; border-radius: 7px; min-height: 35px; padding: 7px 9px; font-size: 14px; line-height: 1.27; }
 .nav-game:hover { background: #eddfd2; }
 .nav-game[aria-current="true"] { background: var(--tint); color: var(--wine); font-weight: 730; box-shadow: inset 3px 0 var(--red); }
@@ -138,6 +143,34 @@ h1 { font: 700 clamp(29px, 4.2vw, 58px)/1.03 var(--serif); letter-spacing: -.042
 .bag { position: absolute; z-index: 3; top: 178px; left: calc(50% - 97px); font-size: 47px; }
 .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .no-results { color: var(--muted); padding: 5px 8px; font-size: 13px; }
+.photo-setup, .photo-guess { width: min(100%, 750px); }
+.photo-setup fieldset { display: grid; gap: 13px; margin: 0; padding: 0; border: 0; min-width: 0; text-align: left; }
+.photo-setup .note, .photo-guess .note { max-width: 66ch; }
+.photo-turns { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.photo-turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px 10px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--white); }
+.photo-turn header { display: flex; align-items: center; justify-content: space-between; gap: 6px; grid-column: 1 / -1; }
+.photo-turn header .button { min-height: 32px; padding: 4px 7px; font-size: 12px; }
+.photo-upload { grid-row: span 2; }
+.photo-upload input.sr { width: 1px; min-height: 0; padding: 0; }
+.photo-upload .button { justify-self: start; cursor: pointer; }
+.photo-upload:focus-within .button { outline: 3px solid #b44926; outline-offset: 3px; }
+.photo-upload small { display: block; overflow-wrap: anywhere; font-weight: 450; }
+.photo-field { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: 13px; font-weight: 680; color: var(--muted); }
+.photo-field input, .photo-field select, .photo-field textarea { width: 100%; min-width: 0; min-height: 41px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--white); font-weight: 500; }
+.photo-field textarea { min-height: 72px; resize: vertical; }
+.photo-setup .inline-actions { justify-content: space-between; }
+.photo-error { color: var(--wine); font-size: 14px; font-weight: 700; }
+.photo-frame { display: grid; place-items: center; overflow: hidden; width: min(100%, 590px); min-height: 180px; border: 1px solid var(--line); border-radius: 10px; background: #2b2121; }
+.photo-frame img { display: block; max-width: 100%; max-height: min(47vh, 420px); object-fit: contain; }
+.photo-frame img[data-effect="warp"] { transform: scale(.77, 1.28) rotate(-7deg); filter: contrast(1.13) saturate(.8); }
+.photo-frame img[data-effect="mirror"] { transform: scaleX(-1); }
+.photo-guess { display: grid; justify-items: center; gap: 9px; }
+.photo-guess label { width: min(100%, 300px); }
+.photo-clue { white-space: pre-wrap; }
+@media (max-width: 680px) {
+  .photo-turn { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo-upload { grid-row: auto; }
+}
 @media (max-width: 800px) {
   .layout { display: block; padding-top: 15px; }
   .sidebar { margin-bottom: 20px; }
@@ -167,6 +200,7 @@ h1 { font: 700 clamp(29px, 4.2vw, 58px)/1.03 var(--serif); letter-spacing: -.042
   .sidebar { margin-bottom: 15px; }
   .list-cards.columns { grid-template-columns: 1fr; }
   .board .cell { min-height: 52px; }
+  .photo-turn { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 </head>
@@ -1596,6 +1630,17 @@ Someone sneezed in the hallway | 有人在走廊里打了个喷嚏`),
 };
 
 const pinyinReadings = {
+  "动物": "dòng wù",
+  "情绪": "qíng xù",
+  "天气": "tiān qì",
+  "食物": "shí wù",
+  "数字": "shù zì",
+  "身体部位": "shēn tǐ bù wèi",
+  "颜色": "yán sè",
+  "植物": "zhí wù",
+  "时间": "shí jiān",
+  "衣着": "yī zhuó",
+  "声音": "shēng yīn",
   "一": "yī",
   "一个不想再洗碗的厨师": "yī gè bù xiǎng zài xǐ wǎn de chú shī",
   "一个专卖蒜香面包的吸血鬼": "yī gè zhuān mài suàn xiāng miàn bāo de xī xuè guǐ",
@@ -4021,17 +4066,50 @@ const pinyinReadings = {
   "龙的早餐吃什么好": "lóng de zǎo cān chī shén me hǎo"
 };
 
+const sayingCategories = [
+  ['Animals', '动物', 'Use a saying that names an animal.', '俗语或成语里要有动物。'],
+  ['Emotions', '情绪', 'Use a saying that expresses a feeling such as joy, fear or anger.', '俗语或成语要表达一种情绪，例如喜悦、恐惧或愤怒。'],
+  ['Places', '地点', 'Use a saying that names a place, landmark or type of place.', '俗语或成语里要有地名或场所。'],
+  ['Weather', '天气', 'Use a saying that mentions rain, wind, snow or another kind of weather.', '俗语或成语里要有风、雨、雪等天气现象。'],
+  ['Food', '食物', 'Use a saying that mentions a food or drink.', '俗语或成语里要有食物或饮料。'],
+  ['Numbers', '数字', 'Use a saying that contains an actual number.', '俗语或成语里要有数字。'],
+  ['Body parts', '身体部位', 'Use a saying that names a part of the body.', '俗语或成语里要有身体部位。'],
+  ['Colours', '颜色', 'Use a saying that names a colour.', '俗语或成语里要有颜色。'],
+  ['Plants', '植物', 'Use a saying that mentions a plant or part of one, such as a tree, root or flower.', '俗语或成语里要有植物、树根或花朵等。'],
+  ['Time', '时间', 'Use a saying that mentions a time of day, a season or a unit of time.', '俗语或成语里要有时段、季节或时间单位。'],
+  ['Clothing', '衣着', 'Use a saying that mentions something you can wear.', '俗语或成语里要有能穿戴的东西。'],
+  ['Sound', '声音', 'Use a saying that describes a sound, a voice or silence.', '俗语或成语要描写一种声音、说话声或安静的状态。'],
+];
+
+const whispersModes = {
+  actions: {
+    reveal: ['Show action', '看动作'],
+    rules: ['Only the first player sees the action. Everyone else looks away until their turn. Act it out silently once for the next person. The last player guesses the original action.', '只有第一位玩家看题。其他人先转过身，轮到自己时再看。每人只给下一位无声表演一次，最后一位猜原来的动作。'],
+  },
+  recital: {
+    reveal: ['Show original script', '看原文'],
+    rules: ['Only the first player reads the monologue. Whisper it once to the next person and pass it down the line. The last player recites it aloud. Score words or phrases that survive in order.', '只有第一位玩家读独白。每人只悄悄传给下一位一次，最后一位大声复述。按原顺序保留的词语或短语得分。'],
+  },
+  sfx: {
+    reveal: ['Show sound prompt', '看音效题目'],
+    rules: ['Only the first player sees the scene. Make the sound once for the next player using your mouth, without words. Pass the sound down the line. The last player guesses the scene.', '只有第一位玩家看情景。每人只用嘴模仿一次声音给下一位听，不能说话。把声音传下去，最后一位猜情景。'],
+  },
+};
+
 const groups = {
   acting: ['Acting & movement', '表演与动作'],
   words: ['Words, music & sound', '语言、音乐与音效'],
-  guessing: ['Guessing, bluffing & trivia', '猜测、演技与问答'],
-  strategy: ['Deduction, strategy & cards', '推理、策略与纸牌'],
+  guessing: ['Guessing & trivia', '竞猜与问答'],
+  deduction: ['Social deduction', '社交推理'],
+  strategy: ['Strategy & cards', '策略与纸牌'],
 };
 const settings = {
   alphabet: ['Letters', [['en', 'English'], ['zh', 'Pinyin initials']]],
   initialCount: ['Initials', [['2', '2 initials'], ['3', '3 initials']]],
   charadeMode: ['Play style', [['classic', 'Classic'], ['relay', 'Relay']]],
   theme: ['Deck', [['actions', 'Actions'], ['any', 'Mixed'], ['sayings', 'English sayings'], ['idioms', '成语'], ['films', 'Films'], ['pinyin', 'Pinyin charades']]],
+  whispersMode: ['How to pass it on', [['actions', 'Charade'], ['recital', 'Monologue'], ['sfx', 'Sound effect']]],
+  sayingMode: ['Prompt type', [['situation', 'Situation'], ['category', 'Category']]],
   translationMode: ['Play style', [['timed', 'Timed team'], ['versus', 'Head-to-head']]],
   translationSource: ['Original → Clues', [['alternate', 'Alternate each card'], ['zh', 'Mandarin → English'], ['en', 'English → Mandarin']]],
   translationTopic: ['Deck', [['all', 'Mixed'], ['sayings', 'Sayings & 成语'], ['poetry', 'Poetry & rhymes'], ['titles', 'Books & films']]],
@@ -4053,6 +4131,8 @@ const settingChinese = {
   initialCount: ['首字母数量', { 2: '两个', 3: '三个' }],
   charadeMode: ['玩法', { classic: '经典', relay: '接力' }],
   theme: ['题库', { actions: '动作', any: '混合', sayings: '英语俗语', idioms: '成语', films: '电影', pinyin: '拼音猜词' }],
+  whispersMode: ['传递方式', { actions: '动作', recital: '独白', sfx: '音效' }],
+  sayingMode: ['出题方式', { situation: '情景', category: '类别' }],
   translationMode: ['玩法', { timed: '限时抢分', versus: '两队抢答' }],
   translationSource: ['原文 → 线索', { alternate: '每题交替', zh: '中文 → 英文', en: '英文 → 中文' }],
   translationTopic: ['题库', { all: '混合', sayings: '俗语与成语', poetry: '诗句与童谣', titles: '名著与电影' }],
@@ -4072,11 +4152,11 @@ const settingChinese = {
 const games = [
   { id: 'improv', names: ['Gagagagagag · Two-Letter Improv', '双首字母即兴表演'], group: 'acting', options: ['alphabet', 'initialCount'], rules: ['Act out a two-word phrase using the initials. With three choices, pick any two. The judge scores the performance out of five.', '用抽出的首字母想一个两词短语并表演出来。如果抽到三个，就任选两个。评委满分打五分。'] },
   { id: 'charades', names: ['Charades', '你比我猜'], group: 'acting', time: 60, options: ['charadeMode', 'theme'], keywords: 'relay pinyin', rules: ['Show the prompt to the actors. Score one per correct answer. In Relay, pass the phone to the next guesser after each correct answer. There are two passes per round.', '把题目给表演者看。猜对一题得一分。接力模式下，猜对后把手机传给下一位猜题者。每轮可以跳过两题。'] },
-  { id: 'whispers', names: ['Charade Whispers', '动作传声筒'], group: 'acting', rules: ['Show only the first player. Each person copies the action once for the next. The last person guesses the original action.', '只有第一位玩家看题。每个人把动作表演一次给下一位，最后一位猜原来的动作。'] },
+  { id: 'whispers', names: ['Chinese Whispers', '传声筒'], group: 'acting', options: ['whispersMode', 'source'], keywords: 'charade whispers recital monologue sound effects sfx telephone relay 动作传声筒 台词传声筒 独白 音效传声筒' },
   { id: 'hotseat', names: ['Hot Seat', '禁忌挑战'], group: 'acting', time: 45, options: ['traps'], rules: ['Read both trap lists. One player per team acts out the scene while trying to trigger the other team’s traps. The referee counts breaches. Fewer breaches wins.', '先读出两队各自的禁忌。两名代表即兴表演，并试着诱导对方犯规。犯规少的一队获胜。'] },
   { id: 'pitch', names: ['The Prop Pitch', '道具推销王'], group: 'acting', time: 45, rules: ['Prepare for 45 seconds and pitch for 30. Score for a clear use, a demonstration, and a callback to the buyer’s problem.', '准备 45 秒，推销 30 秒。说清用途、现场演示、回应顾客的难题，各得一分。'] },
   { id: 'letters', names: ['Form a Sentence', '首字母造句'], group: 'words', options: ['alphabet'], rules: ['Use the five initials in order. Make a sentence with five English words or five Mandarin characters using their pinyin initials.', '按顺序使用五个首字母。英文用五个单词；中文用五个汉字，看每个字的拼音声母或开头。'] },
-  { id: 'saying', names: ['Chengyu / Saying Battle', '成语与俗语对决'], group: 'words', time: 5, rules: ['Teams take turns giving a saying, 成语, simile or metaphor that fits. Repeated answers or missed turns end that team’s run.', '各队轮流用成语、俗语或比喻描述这个情景。重复或超时就出局。'] },
+  { id: 'saying', names: ['Chengyu / Saying Battle', '成语与俗语对决'], group: 'words', time: 5, options: ['sayingMode'], keywords: 'situations categories animals emotions places', rules: ['Take turns giving a saying, 成语, simile or metaphor. In Situation, it must fit what happened. In Category, it must meet the drawn requirement. Repeating an answer or running out of time ends your team’s run.', '各队轮流说一个成语、俗语或比喻。情景模式要符合题目中的情景，类别模式要满足抽到的类别要求。重复或超时就出局。'] },
   { id: 'idiom', names: ['Idiom Relay', '成语链接'], group: 'words', time: 10, rules: ['Use the last character or its sound to start the next 成语. In a mixed-language round you can link by a shared image or idea.', '以下一条成语的开头接前一条成语的末字，也可以用同音字。双语轮可以按画面或意思接龙。'] },
   {
     id: 'translation',
@@ -4094,8 +4174,6 @@ const games = [
   { id: 'sylla', names: ['Syllalocked In', '一人一拍'], group: 'words', options: ['wordMode'], keywords: 'syllocked syllable', rules: ['Two or three players answer in three beats. Say one word or one syllable each, depending on the mode.', '两到三个人接力，用三拍回答。按模式，每拍只能说一个词或一个音节。'] },
   { id: 'contact', names: ['Contact 123', '默契猜词'], group: 'words', options: ['source'], rules: ['The host secretly checks the word. Give clues to other words with the visible prefix. A matching answer on “Contact, 1, 2, 3” earns the next letter if the host fails to block it. Guess the secret word to win.', '主持人先私下看答案。其他人给出同样开头的词语线索；两人倒数后说出相同答案，且主持人没有抢先猜中，就公布下一个字母或音节。猜中秘密词语获胜。'] },
   { id: 'section', names: ['Section', '四词拼句'], group: 'words', options: ['source'], rules: ['Only four words are shown, in their original order. Guess the original meaning. In Mandarin, count the pre-marked word units.', '四个提示词按原句顺序显示。请猜出原句的意思。中文轮按预先划分的词语单位计数。'] },
-  { id: 'recital', names: ['Recital', '台词传声筒'], group: 'words', options: ['source'], rules: ['Only the first player reads or hears the original. Whisper down the line. The final player recites it aloud. Score the words or phrases that survive in order.', '第一位读或听原文，悄悄传给下一位。最后一位大声复述。按顺序保留下来的词语或短语得分。'] },
-  { id: 'sfx', names: ['SFX Whispers', '音效传声筒'], group: 'words', rules: ['Pass along a mouth-made sound effect, with only the first person seeing the scene. The last person guesses.', '只有第一位看情景，用嘴模仿音效并传下去。最后一位猜情景。'] },
   { id: 'karaoke', names: ['Blind Karaoke', '哼歌猜曲'], group: 'words', time: 25, options: ['songs'], rules: ['Only the performer sees the title. Hum, whistle or tap the melody so teammates can guess.', '只有表演者看歌名。用哼唱、口哨或打拍子的方式让队友猜歌。'] },
   { id: 'lyrics', names: ['Finish the Lyrics', '歌词接龙'], group: 'words', options: ['songs'], rules: ['The host draws a song and plays it on another device or sings it. Pause before a familiar line. First hand up or first call gets the first guess.', '主持人抽歌后用另一台设备播放，或自己唱。在熟悉的一句之前停下，先举手或抢答的人先猜。'] },
   { id: 'match', names: ['Great Minds Think Alike', '心有灵犀'], group: 'guessing', rules: ['Pairs answer simultaneously on “3, 2, 1”. Matching answers earn one point. Direct translations count as a match.', '两人倒数后三拍同时作答。答案相同得一分，同义的中英文答案也算。'] },
@@ -4103,8 +4181,9 @@ const games = [
   { id: 'heads', names: ['Celebrity Heads', '我是谁？'], group: 'guessing', time: 120, rules: ['Keep the identity from the guesser. They ask yes/no questions and take one guess per turn.', '别让猜题者看到身份。他们每轮可以问一个是非题，再猜一次。'] },
   { id: 'trivia', names: ['Family Trivia', '家庭问答'], group: 'guessing', options: ['trivia'], rules: ['Teams write or draw answers and reveal them together. You can also draw an idea for a question using your own family photos or songs.', '各队写下或画出答案，然后一起公布。也可以用自家照片或歌曲出题。'] },
   { id: 'sketch', names: ['Witness Sketch', '目击者画像'], group: 'guessing', time: 20, rules: ['A witness studies the picture for 20 seconds, then has 45 seconds to describe it to the artist. Give one point for each of the six details they capture.', '目击者先看画像 20 秒，再用 45 秒描述给画画的人。六个细节，每画对一个得一分。'] },
-  { id: 'smuggle', names: ['The Smuggled Object', '神秘物品'], group: 'guessing', rules: ['Put the two suggested props in separate bags. One volunteer describes the target they felt. The other names details about the same target while feeling the decoy. The opposing team gets three questions.', '将道具分别放进袋子。一人描述摸到的目标物品，另一人摸的是干扰物品，却要假装描述同一个目标。对方可以问三个问题。'] },
-  { id: 'react', names: ["Don't React / Tasty", '别露馅／口味猜猜看'], group: 'guessing', options: ['reaction', 'players'], keywords: 'vinegar', rules: ['Only the host checks who gets the odd item. Everyone takes a turn, then the other team guesses who had it. In Tasty, use individual cups and familiar drinks.', '只有主持人看谁会拿到不一样的东西。大家依次表演，对方猜谁拿到了。在饮料版，每人用自己的杯子，选熟悉的饮料。'] },
+  { id: 'photo-lineup', names: ['Photo Lineup', '照片接力'], group: 'deduction', time: 20, keywords: 'imposter impostor hidden identity distorted childhood gender swap 内鬼 童年 照片', rules: ['Use the imposters already assigned for the night. Line up in turn order. Only the current player gets one guess, with no coaching. The group needs every guess right to unlock the host’s clue. Imposters can give a wrong answer or claim they do not recognise the photo. Keep going after a miss and discuss suspicious guesses before the final vote.', '沿用今晚已分配的内鬼身份。大家按顺序排成一列，每轮只有当前玩家能猜一次，其他人不能提示。全部猜对才能解锁主持人准备的线索。内鬼可以故意猜错或假装认不出。有人猜错也要继续，最后投票前再讨论可疑的答案。'] },
+  { id: 'smuggle', names: ['The Smuggled Object', '神秘物品'], group: 'deduction', rules: ['Put the two suggested props in separate bags. One volunteer describes the target they felt. The other names details about the same target while feeling the decoy. The opposing team gets three questions.', '将道具分别放进袋子。一人描述摸到的目标物品，另一人摸的是干扰物品，却要假装描述同一个目标。对方可以问三个问题。'] },
+  { id: 'react', names: ["Don't React / Tasty", '别露馅／口味猜猜看'], group: 'deduction', options: ['reaction', 'players'], keywords: 'vinegar', rules: ['Only the host checks who gets the odd item. Everyone takes a turn, then the other team guesses who had it. In Tasty, use individual cups and familiar drinks.', '只有主持人看谁会拿到不一样的东西。大家依次表演，对方猜谁拿到了。在饮料版，每人用自己的杯子，选熟悉的饮料。'] },
   { id: 'missing', names: ['The Missing Minute', '消失的一分钟'], group: 'strategy', time: 90, rules: ['Put the four events in order using the clues. Score one point per correctly placed event.', '根据线索给四件事排序。每排对一个位置得一分。'] },
   { id: 'crops', names: ['Crops', '抢收作物'], group: 'strategy', options: ['teams', 'phase', 'round'], keywords: 'capitalism in a nutshell', rules: ['Each team secretly locks in one choice. Phase one uses the public pots. Phase two adds stealing or defending. Teams picking the same target cancel one another. Use start-of-round balances for steals, capped at three tokens.', '各队秘密提交一个选择。第一阶段选中间的罐子；第二阶段也可以抢别队或防守。两队以上选同一目标就互相抵消。按本轮开始时的余额计算，最多抢三枚。'] },
   { id: 'code', names: ['Codenames', '代号'], group: 'strategy', rules: ['Only clue-givers see the key. Give a one-word clue and a number. Tap guesses to reveal their role. Find all your team’s words first. The loss card ends the board immediately.', '只有出线索的人看答案表。给一个词和一个数字，点选卡片查看归属。先找齐己方卡片获胜，点到淘汰牌立即结束。'] },
@@ -4429,7 +4508,7 @@ function generate(game, options) {
       return { letters: drawCombination(gameId, initials, size, gameId === 'letters', () => drawLetters(size, options.alphabet)) };
     }
     case 'charades': return { text: drawCharade(options.theme), correct: 0, passed: 0 };
-    case 'whispers': return { text: drawCard('actions') };
+    case 'whispers': return { text: drawCard(options.whispersMode) };
     case 'hotseat': {
       const traps = shuffle(bank.traps).slice(0, Number(options.traps) * 2);
       return { text: drawCard('scenes'), teams: [traps.slice(0, traps.length / 2), traps.slice(traps.length / 2)] };
@@ -4439,7 +4518,11 @@ function generate(game, options) {
       if ([bank.objects, bank.buyers].some((deck) => deck.every((card) => seen.has(card)))) throw new DeckExhausted();
       return { text: drawCard('objects'), buyer: drawCard('buyers') };
     }
-    case 'saying': return { text: drawCard('scenarios') };
+    case 'saying': {
+      if (options.sayingMode === 'situation') return { text: drawCard('scenarios') };
+      const [en, zh, ruleEn, ruleZh] = pick(gameId, sayingCategories);
+      return { text: [en, zh], requirement: [ruleEn, ruleZh] };
+    }
     case 'idiom': return { text: drawCard('relay') };
     case 'translation': return { card: drawTranslation(options), correct: 0, passed: 0, scores: [0, 0] };
     case 'running': {
@@ -4462,8 +4545,6 @@ function generate(game, options) {
       const keywords = (chinese ? zhClues : enClues).map((i) => text[i - 1].replace(/[.。]$/, ''));
       return { size: text.length, answer: text.join(chinese ? '' : ' '), keywords };
     }
-    case 'recital': return { text: drawCard('recital') };
-    case 'sfx': return { text: drawCard('sfx') };
     case 'karaoke':
     case 'lyrics': return { text: drawSong(gameId, options.songs) };
     case 'match': return { text: drawCard('match') };
@@ -4557,6 +4638,25 @@ function renderCharades(parent, item, options) {
     control(compact(['Pass', '跳过']), () => advance(false), { disabled: item.passed >= 2 }),
   );
   parent.append(buttons);
+}
+
+function renderWhispers(parent, item, options) {
+  const { whispersMode, source } = options;
+  textNote(parent, ['The first player only', '仅第一位玩家可见']);
+  showAnswer(parent, item, whispersModes[whispersMode].reveal, (box) => {
+    if (whispersMode === 'recital') {
+      const mandarin = source === 'zh';
+      box.append(cardText('p', 'speech', item.text[mandarin ? 1 : 0], mandarin ? 'zh-Hans' : 'en'));
+    } else {
+      wordPair(box, item.text);
+    }
+  });
+  if (whispersMode === 'sfx') {
+    const [en, zh] = item.text;
+    const englishHint = `${en.split(/\s+/).length} English word(s) · ${en.replace(/[^a-z]/gi, '').length} letters`;
+    const mandarinHint = `中文 ${[...zh.replace(/[^\p{Script=Han}]/gu, '')].length} 个字`;
+    showAnswer(parent, item, ['Show length hint', '看字数提示'], [englishHint, mandarinHint], { key: 'hints' });
+  }
 }
 
 function symbolScore(parent, correct, passed) {
@@ -4668,11 +4768,281 @@ function renderCode(parent, item) {
   parent.append(board);
 }
 
+function newPhotoTurn() {
+  return { player: '', answers: '', file: null, effect: 'original' };
+}
+
+const photoLineup = {
+  turns: Array.from({ length: 3 }, newPhotoTurn),
+  clue: '',
+  editing: false,
+  loading: false,
+  error: null,
+  round: null,
+};
+
+const photoEffects = {
+  original: ['As uploaded', '保留原图'],
+  warp: ['Distort', '变形'],
+  mirror: ['Mirror', '镜像'],
+};
+
+function guessKey(name) {
+  return name.normalize('NFKC').toLowerCase().replace(/[\s\p{Punctuation}]/gu, '');
+}
+
+function photoField(label, field, className = '') {
+  const wrapper = node('label', 'photo-field ' + className);
+  wrapper.append(node('span', '', compact(label)), field);
+  return wrapper;
+}
+
+function renderPhotoTurn(turn, index) {
+  const row = node('li', 'photo-turn');
+  const header = node('header');
+  header.append(node('strong', '', compact(['Turn ' + (index + 1), '第 ' + (index + 1) + ' 位'])));
+  header.append(control(compact(['Remove', '移除']), () => {
+    photoLineup.turns.splice(index, 1);
+    photoLineup.error = null;
+    refresh('add-photo-turn');
+  }, { disabled: photoLineup.turns.length <= 2 }));
+
+  const player = node('input');
+  player.value = turn.player;
+  player.required = true;
+  player.maxLength = 60;
+  player.autocomplete = 'off';
+  player.dataset.focus = 'photo-player-' + index;
+  player.addEventListener('input', () => { turn.player = player.value; });
+
+  const answers = node('input');
+  answers.value = turn.answers;
+  answers.required = true;
+  answers.maxLength = 160;
+  answers.autocomplete = 'off';
+  answers.dataset.focus = 'photo-answer-' + index;
+  answers.addEventListener('input', () => { turn.answers = answers.value; });
+
+  const file = node('input', 'sr');
+  file.type = 'file';
+  file.accept = 'image/*';
+  file.dataset.focus = 'photo-file-' + index;
+  const filename = node('small', '', turn.file?.name ?? compact(['No photo chosen', '尚未选照片']));
+  filename.id = 'photo-filename-' + index;
+  file.setAttribute('aria-describedby', filename.id);
+  file.addEventListener('change', () => {
+    if (!file.files.length) return;
+    turn.file = file.files[0];
+    filename.textContent = turn.file.name;
+  });
+  const upload = photoField(['Photo', '照片'], file, 'photo-upload');
+  upload.append(node('span', 'button', compact(['Choose photo', '选择照片'])), filename);
+
+  const effect = node('select');
+  for (const [id, name] of Object.entries(photoEffects)) {
+    const option = node('option', '', compact(name));
+    option.value = id;
+    effect.append(option);
+  }
+  effect.value = turn.effect;
+  effect.addEventListener('change', () => { turn.effect = effect.value; });
+  row.append(header, photoField(['Guesser', '猜题者'], player), photoField(['Photo subject / nicknames', '照片人物／昵称'], answers), upload, photoField(['Display effect', '照片效果'], effect));
+  return row;
+}
+
+function photoSetupError(message, focus) {
+  photoLineup.error = message;
+  if (state.game.id === 'photo-lineup') refresh(focus);
+}
+
+async function startPhotoRound() {
+  const turns = [];
+  const seen = new Set();
+  for (const [index, turn] of photoLineup.turns.entries()) {
+    const player = turn.player.trim();
+    const playerKey = guessKey(player);
+    const answers = turn.answers.split(/[/,，、]/).map(guessKey).filter(Boolean);
+    if (!playerKey || seen.has(playerKey)) {
+      photoSetupError(['Enter a different guesser for each turn.', '每轮请输入不同的猜题者。'], 'photo-player-' + index);
+      return;
+    }
+    if (!answers.length || answers.includes(playerKey)) {
+      photoSetupError(['Enter a photo subject other than the guesser.', '照片里的人请选猜题者以外的人。'], 'photo-answer-' + index);
+      return;
+    }
+    if (!turn.file) {
+      photoSetupError(['Choose a photo for every turn.', '请为每轮选择一张照片。'], 'photo-file-' + index);
+      return;
+    }
+    seen.add(playerKey);
+    turns.push({ player, answers, effect: turn.effect, file: turn.file });
+  }
+  const clue = photoLineup.clue.trim();
+  if (!clue) {
+    photoSetupError(['Enter the clue the group can unlock.', '请输入全员答对后解锁的线索。'], 'photo-clue');
+    return;
+  }
+
+  photoLineup.error = null;
+  photoLineup.loading = true;
+  renderStage();
+  const decoded = await Promise.allSettled(turns.map(async (turn) => {
+    turn.url = URL.createObjectURL(turn.file);
+    const image = new Image();
+    image.src = turn.url;
+    await image.decode();
+  }));
+  photoLineup.loading = false;
+  const broken = decoded.findIndex((result) => result.status === 'rejected');
+  if (broken !== -1) {
+    turns.forEach((turn) => { if (turn.url) URL.revokeObjectURL(turn.url); });
+    const number = broken + 1;
+    photoSetupError(['Could not open the photo for turn ' + number + '. Try a JPG, PNG or WebP.', '无法打开第 ' + number + ' 轮的照片。请试用 JPG、PNG 或 WebP。'], 'photo-file-' + broken);
+    return;
+  }
+  photoLineup.round = { turns, clue, index: 0, correct: 0, showing: false };
+  photoLineup.editing = false;
+  if (state.game.id === 'photo-lineup') refresh('show-lineup-photo');
+}
+
+function endPhotoRound() {
+  photoLineup.round.turns.forEach((turn) => URL.revokeObjectURL(turn.url));
+  photoLineup.round = null;
+  refresh('photo-setup');
+}
+
+function renderPhotoSetup(parent) {
+  wordPair(parent, ['Host setup', '主持人设置']);
+  textNote(parent, ['Set up privately before sharing the screen. Put guessers in the order they’re standing and choose one photo of someone else in the room for each turn.', '投屏前请私下设置。按站队顺序填写猜题者，每轮选择房间里另一位亲友的照片。']);
+  const form = node('form', 'photo-setup');
+  const fields = node('fieldset');
+  fields.disabled = photoLineup.loading;
+  const hint = node('p', 'note', compact(['Use childhood or already-transformed photos, or add a distortion here. Separate accepted names with /, e.g. Alex / 小明.', '可以选童年照、已经变装的照片，也可以在这里添加变形效果。请用 / 分隔可接受的名字，例如 Alex / 小明。']));
+  const list = node('ol', 'photo-turns');
+  photoLineup.turns.forEach((turn, index) => list.append(renderPhotoTurn(turn, index)));
+  const clue = node('textarea');
+  clue.value = photoLineup.clue;
+  clue.required = true;
+  clue.maxLength = 500;
+  clue.dataset.focus = 'photo-clue';
+  clue.addEventListener('input', () => { photoLineup.clue = clue.value; });
+  const actions = node('div', 'inline-actions');
+  actions.append(control(compact(['Add turn', '添加一轮']), () => {
+    photoLineup.turns.push(newPhotoTurn());
+    photoLineup.error = null;
+    refresh('photo-player-' + (photoLineup.turns.length - 1));
+  }, { focus: 'add-photo-turn' }));
+  const start = node('button', 'button primary', compact(['Start lineup', '开始接力']));
+  start.type = 'submit';
+  actions.append(start);
+  fields.append(hint, list, photoField(['Clue about the imposters', '关于内鬼的线索'], clue), actions);
+  form.append(fields);
+  if (photoLineup.error || photoLineup.loading) {
+    const message = photoLineup.error ?? ['Checking photos…', '正在检查照片……'];
+    const status = node('p', photoLineup.error ? 'photo-error' : 'note', compact(message));
+    status.setAttribute('role', photoLineup.error ? 'alert' : 'status');
+    form.append(status);
+  }
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!photoLineup.loading) startPhotoRound();
+  });
+  parent.append(form);
+}
+
+function recordPhotoGuess(round, turn, correct) {
+  if (!round.showing || round.turns[round.index] !== turn) return;
+  round.correct += Number(correct);
+  round.index += 1;
+  round.showing = false;
+  refresh(round.index === round.turns.length ? 'lineup-result' : 'show-lineup-photo');
+}
+
+function renderPhotoGuess(parent, round, turn) {
+  const frame = node('div', 'photo-frame');
+  const image = node('img');
+  image.src = turn.url;
+  image.alt = compact(['Mystery photo for this turn', '本轮的神秘照片']);
+  image.dataset.effect = turn.effect;
+  frame.append(image);
+
+  const form = node('form', 'photo-guess');
+  const guess = node('input');
+  guess.required = true;
+  guess.autocomplete = 'off';
+  guess.maxLength = 160;
+  guess.dataset.focus = 'lineup-guess';
+  guess.addEventListener('input', () => guess.setCustomValidity(''));
+  const actions = node('div', 'inline-actions');
+  const lock = node('button', 'button primary', compact(['Lock guess', '提交答案']));
+  lock.type = 'submit';
+  actions.append(lock, control(compact(['No guess', '放弃作答']), () => recordPhotoGuess(round, turn, false)));
+  form.append(photoField(['Spoken guess', '说出的答案'], guess), actions);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const answer = guessKey(guess.value);
+    if (!answer) {
+      guess.setCustomValidity(compact(['Enter the spoken guess.', '请输入说出的答案。']));
+      guess.reportValidity();
+      return;
+    }
+    recordPhotoGuess(round, turn, turn.answers.includes(answer));
+  });
+  parent.append(frame, form);
+}
+
+function renderPhotoLineup(parent) {
+  const round = photoLineup.round;
+  if (!round) {
+    if (photoLineup.editing) {
+      renderPhotoSetup(parent);
+      return;
+    }
+    wordPair(parent, ['Identify every face', '认出每一张脸']);
+    textNote(parent, ['One player and one mystery photo at a time. A perfect lineup unlocks an imposter clue.', '每轮一位玩家猜一张照片。全部猜对就能解锁一条内鬼线索。']);
+    parent.append(control(compact(['Open private host setup', '进入主持人私密设置']), () => {
+      photoLineup.editing = true;
+      refresh('photo-player-0');
+    }, { primary: true, focus: 'photo-setup' }));
+    return;
+  }
+
+  if (round.index === round.turns.length) {
+    const unlocked = round.correct === round.turns.length;
+    wordPair(parent, unlocked ? ['Clue unlocked', '线索已解锁'] : ['Clue stays locked', '线索未解锁']);
+    textNote(parent, [round.correct + ' of ' + round.turns.length + ' correct', '共 ' + round.turns.length + ' 轮，答对 ' + round.correct + ' 轮']);
+    if (unlocked) parent.append(node('p', 'answer speech photo-clue', round.clue));
+    const done = control(compact(['Close round', '关闭本轮']), endPhotoRound, { focus: 'lineup-result' });
+    parent.append(done);
+    $('announce').textContent = compact(unlocked ? ['Clue unlocked.', '线索已解锁。'] : ['Clue stays locked.', '线索未解锁。']);
+    return;
+  }
+
+  const turn = round.turns[round.index];
+  titleNote(parent, ['Turn ' + (round.index + 1) + ' of ' + round.turns.length, '第 ' + (round.index + 1) + ' / ' + round.turns.length + ' 轮']);
+  parent.append(node('p', 'prompt', turn.player));
+  if (round.showing) renderPhotoGuess(parent, round, turn);
+  else {
+    textNote(parent, ['This player gets one guess. Everyone else stays quiet.', '这位玩家只能猜一次，其他人请保持安静。']);
+    parent.append(control(compact(['Show photo', '显示照片']), () => {
+      round.showing = true;
+      refresh('lineup-guess');
+    }, { primary: true, focus: 'show-lineup-photo' }));
+  }
+  parent.append(control(compact(['End round', '结束本轮']), () => {
+    if (window.confirm(compact(['End this lineup and discard its results?', '结束本轮接力并清除结果？']))) endPhotoRound();
+  }));
+}
+
 function renderStage() {
   const parent = $('stage');
   parent.replaceChildren();
   const { item, game, config } = state;
   $('draw').disabled = state.exhausted;
+  if (game.id === 'photo-lineup') {
+    renderPhotoLineup(parent);
+    return;
+  }
   if (state.exhausted) {
     wordPair(parent, ['No unused draw available', '本题库已没有新题']);
     if (item && game.id === 'translation') translationScore(parent, item, config.translationMode);
@@ -4698,13 +5068,16 @@ function renderStage() {
       break;
     case 'charades': renderCharades(parent, item, config); break;
     case 'translation': renderTranslation(parent, item, config); break;
-    case 'whispers':
+    case 'whispers': renderWhispers(parent, item, config); break;
+    case 'saying':
+      wordPair(parent, item.text);
+      if (item.requirement) wordPair(parent, item.requirement, 'note', 'note');
+      break;
     case 'heads':
     case 'karaoke':
     case 'lyrics':
     case 'crabs': {
       const labels = {
-        whispers: [['The first player only', '仅第一位玩家可见'], ['Show action', '看动作']],
         heads: [['Keep this from the guesser', '别让猜题者看到'], ['Show identity', '看身份']],
         karaoke: [['For the performer', '给表演者看'], ['Show song', '看歌名']],
         lyrics: [['For the person playing the song', '给播放歌曲的人看'], ['Show song', '看歌名']],
@@ -4761,21 +5134,6 @@ function renderStage() {
       });
       break;
     }
-    case 'recital':
-      textNote(parent, ['The first player only', '仅第一位玩家可见']);
-      showAnswer(parent, item, ['Show original script', '看原文'], (box) => {
-        const mandarin = config.source === 'zh';
-        box.append(cardText('p', 'speech', item.text[mandarin ? 1 : 0], mandarin ? 'zh-Hans' : 'en'));
-      });
-      break;
-    case 'sfx': {
-      const [en, zh] = item.text;
-      const englishHint = `${en.split(/\s+/).length} English word(s) · ${en.replace(/[^a-z]/gi, '').length} letters`;
-      const mandarinHint = `中文 ${[...zh.replace(/[^\p{Script=Han}]/gu, '')].length} 个字`;
-      showAnswer(parent, item, ['Show sound prompt', '看音效题目'], item.text);
-      showAnswer(parent, item, ['Show length hint', '看字数提示'], [englishHint, mandarinHint], { key: 'hints' });
-      break;
-    }
     case 'who':
       wordPair(parent, item.text);
       if (item.choices) listCards(parent, item.choices, { columns: true, markers: ['A', 'B', 'C', 'D'] });
@@ -4822,6 +5180,8 @@ function renderStage() {
   }
 }
 
+const openGameGroups = new Set([state.game.group]);
+
 function renderNav() {
   const target = $('games');
   const search = $('search').value.trim().toLowerCase();
@@ -4829,8 +5189,15 @@ function renderNav() {
   for (const [id, labels] of Object.entries(groups)) {
     const filtered = games.filter((game) => game.group === id && [...game.names, game.keywords ?? ''].join(' ').toLowerCase().includes(search));
     if (filtered.length === 0) continue;
-    const section = node('div', 'nav-group');
-    section.append(node('p', 'nav-group-title', state.lang === 'zh' ? labels[1] : labels[0]));
+    const section = node('details', 'nav-group');
+    section.open = Boolean(search) || openGameGroups.has(id);
+    section.addEventListener('toggle', () => {
+      if (search || !section.isConnected) return;
+      if (section.open) openGameGroups.add(id);
+      else openGameGroups.delete(id);
+    });
+    section.append(node('summary', 'nav-group-title', state.lang === 'zh' ? labels[1] : labels[0]));
+    const buttons = node('div', 'nav-group-games');
     filtered.forEach((game) => {
       const button = node('button', 'nav-game', state.lang === 'zh' ? game.names[1] : game.names[0]);
       button.type = 'button';
@@ -4842,11 +5209,19 @@ function renderNav() {
         toggleMenu(false);
         $('title').focus({ preventScroll: true });
       });
-      section.append(button);
+      buttons.append(button);
     });
+    section.append(buttons);
     target.append(section);
   }
   if (!target.children.length) target.append(node('p', 'no-results', compact(['No matching games.', '找不到相关游戏。'])));
+}
+
+function renderRules() {
+  const { game, config } = state;
+  const rules = game.id === 'whispers' ? whispersModes[config.whispersMode].rules : game.rules;
+  $('rules-en').textContent = rules[0];
+  $('rules-zh').textContent = rules[1];
 }
 
 function renderHeading() {
@@ -4856,19 +5231,20 @@ function renderHeading() {
   $('title').lang = lang === 'zh' ? 'zh-Hans' : 'en';
   $('title-secondary').textContent = game.names[1];
   $('title-secondary').hidden = lang !== 'both';
-  $('rules-en').textContent = game.rules[0];
-  $('rules-zh').textContent = game.rules[1];
+  renderRules();
   $('rules-en').hidden = lang === 'zh';
   $('rules-zh').hidden = lang === 'en';
   $('menu').textContent = lang === 'zh' ? '选择游戏 ▾' : 'Choose a game ▾';
   const drawLabels = { code: ['Draw board', '抽卡片'], translation: ['New round', '新一轮'] };
   $('draw').textContent = compact(drawLabels[game.id] ?? ['Draw', '抽取']);
+  $('draw').closest('.draw-bar').hidden = game.id === 'photo-lineup';
 }
 
 function renderOptions() {
   const holder = $('options');
   holder.replaceChildren();
   for (const id of state.game.options ?? []) {
+    if (state.game.id === 'whispers' && id === 'source' && state.config.whispersMode !== 'recital') continue;
     const [label, values] = settings[id];
     const [labelZh, valuesZh] = settingChinese[id];
     const field = node('label', '', state.lang === 'zh' ? labelZh : label);
@@ -4884,6 +5260,11 @@ function renderOptions() {
       state.config[id] = select.value;
       state.item = null;
       state.exhausted = false;
+      if (id === 'whispersMode') {
+        renderRules();
+        renderOptions();
+        $(`setting-${id}`).focus();
+      }
       renderStage();
     });
     field.append(select);
@@ -4900,6 +5281,7 @@ function selectGame(game) {
   state.game = game;
   state.config = chosenSettings.get(game.id);
   if (previous !== game.id) {
+    openGameGroups.add(game.group);
     state.item = null;
     state.exhausted = false;
   }
@@ -4983,7 +5365,7 @@ $('duration').addEventListener('change', resetTimer);
 $('menu').addEventListener('click', () => toggleMenu($('sidebar').dataset.open !== 'true'));
 $('search').addEventListener('input', renderNav);
 $('search').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') $('games').querySelector('button')?.click();
+  if (event.key === 'Enter') $('games').querySelector('details[open] button')?.click();
 });
 $('draw').addEventListener('click', draw);
 $('toggle-pinyin').addEventListener('click', () => {
