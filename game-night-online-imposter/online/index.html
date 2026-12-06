@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Game Night · Play online</title>
+  <link rel="stylesheet" href="../game-night-host/style.css">
+  <script type="module" src="./join.js"></script>
+</head>
+<body class="online-page">
+  <main>
+    <header id="entry-header">
+      <a href="../index.html">← Local games · 本地游戏</a>
+      <h1>Play online</h1>
+      <p id="subtitle" lang="zh-Hans">在线游戏</p>
+    </header>
+
+    <section id="portal" class="entry-grid" aria-label="Enter an online room">
+      <a class="panel entry-card" href="../game-night-host/">
+        <strong>HOST <span lang="zh-Hans">主持</span></strong>
+        <span>Create or resume a room, manage teams and keep score.</span>
+      </a>
+      <details id="join-panel" class="panel">
+        <summary class="entry-card">
+          <strong>JOIN <span lang="zh-Hans">加入</span></strong>
+          <span>Enter the room code from your host.</span>
+        </summary>
+        <form id="join-room" class="form-row">
+          <label>Room code · 房间码
+            <input id="join-code" type="text" maxlength="8" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
+          </label>
+          <label>Nickname · 昵称
+            <input id="nickname" type="text" maxlength="24" autocomplete="nickname" required>
+          </label>
+          <label>Preferred team · 想加入的队伍
+            <select id="join-team" disabled><option value="">No preference · 无偏好</option></select>
+          </label>
+          <button id="join-button" type="submit" disabled>Join room · 加入房间</button>
+        </form>
+      </details>
+    </section>
+
+    <p id="join-status" class="status-line" role="status"></p>
+
+    <div id="joined-room" hidden>
+      <section class="panel" aria-labelledby="joined-title">
+        <p id="joined-code" class="muted"></p>
+        <h1 id="joined-title"></h1>
+        <div id="joined-scores" class="score-grid" aria-label="Team scores · 队伍比分"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="profile-heading">
+        <h2 id="profile-heading">Your player · 你的资料</h2>
+        <dl class="player-facts">
+          <div><dt>Name · 名字</dt><dd id="player-name"></dd></div>
+          <div><dt>Team · 队伍</dt><dd id="player-team"></dd></div>
+          <div><dt>Role · 身份</dt><dd id="player-role"></dd></div>
+          <div><dt>Teammates · 队友</dt><dd id="player-teammates"></dd></div>
+        </dl>
+        <label>Request a team · 申请加入队伍 <select id="requested-team"></select></label>
+        <p class="muted team-help">Your host decides the final teams. · 最终分队由主持人决定。</p>
+      </section>
+
+      <section id="private-card" class="panel private-card" aria-labelledby="private-label" hidden>
+        <p id="private-label" class="muted">Your private card · 你的秘密卡</p>
+        <h2 id="private-role"></h2>
+        <p id="private-word"></p>
+        <p id="private-help"></p>
+      </section>
+
+      <p id="player-status" class="status-line" role="status"></p>
+      <a href="./index.html">← Online menu · 在线菜单</a>
+    </div>
+  </main>
+</body>
+</html>
