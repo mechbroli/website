@@ -24,7 +24,7 @@ p { line-height: 1.4; }
 .dashboard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .85rem; }
 .panel { min-width: 0; padding: clamp(.9rem, 2vw, 1.45rem); border: 1px solid var(--line); background: var(--paper); border-radius: .9rem; }
 #leaderboard { margin-bottom: .85rem; }
-.history { grid-column: 1 / -1; }
+.history, .game-panel { grid-column: 1 / -1; }
 .section-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .7rem; }
 .history-head { align-items: center; margin-top: 1.2rem; }
 .score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .65rem; margin-top: .95rem; }
@@ -66,15 +66,36 @@ body[data-view="tv"] .score-card h3 { font-size: clamp(1.2rem, 3vw, 2.9rem); }
 .entry-card strong span { font-size: .55em; vertical-align: middle; }
 .entry-card > span { color: var(--muted); }
 .entry-card:hover strong { text-decoration: underline; }
-#join-status:empty { display: none; }
-#join-status[data-error] { color: #a31d37; }
+#join-status:empty, #player-status:empty { display: none; }
+#join-status[data-error], #player-status[data-error] { color: #a31d37; }
 #joined-room { margin-top: .9rem; }
-#joined-as, #guest-empty { color: var(--muted); }
+#joined-room > .panel { margin-bottom: .85rem; }
+#joined-room h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 3.5rem); letter-spacing: -.04em; line-height: 1.05; overflow-wrap: anywhere; }
+#joined-code { margin: 0 0 .35rem; font-size: .85rem; }
+#joined-scores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
+#joined-scores .score-card { padding: .7rem .85rem; border-top-width: 1px; }
+#joined-scores .score-card[data-own-team] { border-color: var(--accent); background: #f9e4e6; }
+#joined-scores .score-value { margin-bottom: 0; font-size: clamp(2rem, 6vw, 3.5rem); }
+.player-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.2rem; }
+.player-facts dt { margin-bottom: .2rem; color: var(--muted); font-size: .82rem; }
+.player-facts dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+#requested-team { max-width: 20rem; }
+.team-help { margin-bottom: 0; font-size: .85rem; }
+.private-card { border-color: var(--accent); background: #fff4ee; }
+#private-label, #private-help { margin: 0; }
+#private-role { margin: .35rem 0; color: var(--accent); }
+#private-word { margin: .65rem 0; font: 700 clamp(2rem, 8vw, 4rem)/1.05 Georgia, serif; overflow-wrap: anywhere; }
 #invite-url { max-width: 37rem; }
 #invite { margin-top: .85rem; }
 #online-home { display: inline-block; margin-bottom: .75rem; }
-.online-guests { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--line); }
-.online-guests ul { padding-left: 1.25rem; overflow-wrap: anywhere; }
+.subheading { margin-top: 1rem; }
+.muted, .guest-row small { color: var(--muted); }
+.guest-row small { display: block; }
+#imposter-status { margin: 0; font-size: .9rem; }
+#active-imposter { display: grid; justify-items: start; gap: .8rem; margin-top: .85rem; }
+#host-role-details { padding: .7rem .85rem; background: #f6eee4; border: 1px solid var(--line); border-radius: .55rem; }
+#host-role-details summary { color: var(--accent); font-weight: 650; cursor: pointer; }
+#host-role-details ul { margin-bottom: 0; }
 @media (max-width: 30rem) {
   .entry-grid { grid-template-columns: 1fr; }
 }

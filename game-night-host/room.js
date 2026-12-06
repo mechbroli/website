@@ -15,13 +15,22 @@ const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const roomCodePattern = /^[A-HJ-NP-Z2-9]{8}$/;
 let userPromise;
 
-function roomRef(code) {
+function validateCode(code) {
   if (!roomCodePattern.test(code)) throw new Error("That room code is invalid. · 房间码无效。");
+}
+
+function roomRef(code) {
+  validateCode(code);
   return ref(database, `gameNightRooms/${code}`);
 }
 
 export function connect() {
-  userPromise ??= auth.authStateReady().then(async () => auth.currentUser ?? (await signInAnonymously(auth)).user);
+  userPromise ??= auth.authStateReady()
+    .then(async () => auth.currentUser ?? (await signInAnonymously(auth)).user)
+    .catch((error) => {
+      userPromise = undefined;
+      throw error;
+    });
   return userPromise;
 }
 
@@ -58,7 +67,7 @@ export function watchRoom(code, view, receive, reject) {
 }
 
 function guestsRef(code) {
-  if (!roomCodePattern.test(code)) throw new Error("That room code is invalid. · 房间码无效。");
+  validateCode(code);
   return ref(database, `gameNightGuests/${code}`);
 }
 
@@ -74,13 +83,42 @@ export async function joinRoom(code, nickname) {
   if (!(await get(child(room, "scoreboard"))).exists()) {
     throw new Error("No room matches that code. · 找不到该房间。");
   }
-  await set(child(guestsRef(code), user.uid), name);
-  return name;
+  const membership = child(guestsRef(code), user.uid);
+  const result = await runTransaction(membership, (current) => current ?? name, { applyLocally: false });
+  if (!result.committed) throw new Error("Couldn’t join this room. · 无法加入房间。");
+  return { uid: user.uid, name: result.snapshot.val() };
 }
 
-export async function joinedNickname(code) {
+export async function joinedPlayer(code) {
   const user = await connect();
-  return (await get(child(guestsRef(code), user.uid))).val();
+  const name = (await get(child(guestsRef(code), user.uid))).val();
+  return name ? { uid: user.uid, name } : null;
+}
+
+export async function readScoreboard(code) {
+  await connect();
+  return (await get(child(roomRef(code), "scoreboard"))).val();
+}
+
+export function watchRoster(code, receive, reject) {
+  return onValue(child(roomRef(code), "roster"), (snapshot) => receive(snapshot.val() ?? {}), reject);
+}
+
+export function watchTeamRequest(code, uid, receive, reject) {
+  return onValue(child(roomRef(code), `teamRequests/${uid}`), (snapshot) => receive(snapshot.val()), reject);
+}
+
+export function watchPlayerCard(code, uid, receive, reject) {
+  return onValue(child(roomRef(code), `imposter/cards/${uid}`), (snapshot) => receive(snapshot.val()), reject);
+}
+
+export async function requestTeam(code, teamId) {
+  const { uid } = await connect();
+  return set(child(roomRef(code), `teamRequests/${uid}`), teamId || null);
+}
+
+export function orderedTeams(scoreboard) {
+  return Object.entries(scoreboard?.teams ?? {}).sort(([, a], [, b]) => a.order - b.order);
 }
 
 export async function changeRoom(code, transform) {

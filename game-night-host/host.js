@@ -1,7 +1,8 @@
 import {
-  changeRoom, connect, createRoom, latestEntries, recordPoints,
+  changeRoom, connect, createRoom, latestEntries, orderedTeams, recordPoints,
   roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom
 } from "./room.js";
+import { dealImposterRound, finishImposterRound, shufflePlayers } from "../games/imposter.js";
 
 const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -11,6 +12,8 @@ let room;
 let online = false;
 let busy = false;
 let watchingGuests = false;
+let guests = null;
+let displayedRound;
 const lastRoomKey = "game-night-host:last-room";
 
 function element(tag, text, className) {
@@ -74,10 +77,6 @@ function linkFor(param, code) {
   return url;
 }
 
-function sortedTeams(scoreboard) {
-  return Object.entries(scoreboard.teams ?? {}).sort(([, a], [, b]) => a.order - b.order);
-}
-
 function duplicateTeam(teams, name, except) {
   const match = name.toLocaleLowerCase();
   return Object.entries(teams ?? {}).some(([id, team]) => id !== except && team.name.toLocaleLowerCase() === match);
@@ -100,7 +99,7 @@ function score(teamId, amount, reason = "") {
 function renderLeaderboard(scoreboard) {
   byId("room-name").textContent = scoreboard.title;
   byId("room-code").textContent = `Room ${roomCode} · 房间 ${roomCode}`;
-  const teams = sortedTeams(scoreboard);
+  const teams = orderedTeams(scoreboard);
   const focused = document.activeElement?.dataset.shortcut;
   const cards = teams.map(([id, team]) => {
     const node = element("article", undefined, "score-card");
@@ -147,6 +146,9 @@ function renderTeams(teams, players, entries) {
         || Object.values(current.history ?? {}).some((entry) => entry.teamId === id);
       if (inUse) return "Move the players and undo the points before removing this team.";
       delete teams[id];
+      for (const [uid, request] of Object.entries(current.teamRequests ?? {})) {
+        if (request === id) delete current.teamRequests[uid];
+      }
     }));
     remove.disabled = players.some(([, player]) => player.teamId === id)
       || entries.some(([, entry]) => entry.teamId === id);
@@ -204,7 +206,7 @@ function render(current) {
   if (view === "tv") return;
 
   room = current;
-  const teams = sortedTeams(scoreboard);
+  const teams = orderedTeams(scoreboard);
   const players = Object.entries(room.roster ?? {}).sort(([, a], [, b]) => a.name.localeCompare(b.name));
   const entries = latestEntries(room);
   for (const [select, form] of [["player-team", "add-player"], ["points-team", "add-points"]]) {
@@ -212,17 +214,71 @@ function render(current) {
     byId(form).querySelector("button").disabled = teams.length === 0;
   }
   renderTeams(teams, players, entries);
-  renderPlayers(teams, players);
+  renderPlayers(teams, players.filter(([, player]) => !player.online));
+  renderGuests();
+  renderImposter();
   renderHistory(entries);
 }
 
-function renderGuests(guests) {
-  const names = Object.values(guests).sort((a, b) => a.localeCompare(b));
+function renderGuests() {
+  const entries = Object.entries(guests ?? {});
+  const empty = byId("guest-empty");
+  if (guests) empty.textContent = "No online players yet. · 暂无在线玩家。";
+  empty.hidden = entries.length > 0;
+  const teams = orderedTeams(room.scoreboard);
+  const focused = document.activeElement?.dataset.guestTeam;
+  const assignedTeam = (uid) => room.roster?.[uid]?.teamId ?? "";
+  const teamOrder = (uid) => room.scoreboard.teams?.[assignedTeam(uid)]?.order ?? 0;
+  entries.sort(([a, nameA], [b, nameB]) => teamOrder(a) - teamOrder(b) || nameA.localeCompare(nameB));
   const list = byId("guests");
-  list.replaceChildren(...names.map((name) => element("li", name)));
-  list.hidden = names.length === 0;
-  byId("guest-empty").textContent = "No online guests yet. · 暂无在线玩家。";
-  byId("guest-empty").hidden = names.length > 0;
+  list.replaceChildren(...entries.map(([uid, name]) => {
+    const row = element("div", undefined, "edit-row guest-row");
+    const player = element("div", undefined, "player-name");
+    const requested = room.scoreboard.teams?.[room.teamRequests?.[uid]]?.name;
+    player.append(element("strong", name), element("small", requested ? `Requested ${requested} · 申请此队` : "No team preference · 无队伍偏好"));
+    const team = element("select");
+    team.setAttribute("aria-label", `Assign team for ${name} · 分配队伍`);
+    team.dataset.guestTeam = uid;
+    teamOptions(team, [["", { name: "Unassigned · 待分配" }], ...teams], assignedTeam(uid));
+    team.addEventListener("change", () => {
+      const teamId = team.value;
+      team.value = assignedTeam(uid);
+      perform(() => changeRoom(roomCode, (current) => {
+        if (teamId && !current.scoreboard.teams?.[teamId]) return "Choose an existing team.";
+        if (!teamId) {
+          if (current.roster) delete current.roster[uid];
+          return;
+        }
+        current.roster ??= {};
+        current.roster[uid] = { name, teamId, online: true };
+      }));
+    });
+    row.append(player, team);
+    return row;
+  }));
+  if (focused) Array.from(list.querySelectorAll("select")).find((select) => select.dataset.guestTeam === focused)?.focus();
+}
+
+function renderImposter() {
+  const round = room.scoreboard.round;
+  const active = round?.game === "imposter";
+  const cards = active ? Object.values(room.imposter?.cards ?? {}) : [];
+  const joined = Object.keys(guests ?? {}).length;
+  byId("deal-imposter").hidden = active;
+  byId("active-imposter").hidden = !active;
+  byId("imposter-count").max = Math.max(1, joined - 1);
+  byId("deal-button").disabled = joined < 2;
+  byId("imposter-status").textContent = active
+    ? `${cards.length} cards dealt · 已发 ${cards.length} 张卡`
+    : `${joined} joined online · ${joined} 位在线玩家`;
+  if (displayedRound !== round?.id) {
+    byId("host-role-details").open = false;
+    displayedRound = round?.id;
+  }
+  byId("host-secret").textContent = active && room.imposter ? `Secret word · 秘密词语: ${room.imposter.word}` : "";
+  byId("host-imposters").replaceChildren(...cards
+    .filter((card) => card.role === "imposter")
+    .map((card) => element("li", card.word ? `${card.name} · ${card.word}` : card.name)));
 }
 
 function openRoom(code) {
@@ -243,7 +299,13 @@ function openRoom(code) {
       rememberRoom(code);
       if (!watchingGuests) {
         watchingGuests = true;
-        watchGuests(code, renderGuests, () => {
+        watchGuests(code, (value) => {
+          guests = value;
+          if (room) {
+            renderGuests();
+            renderImposter();
+          }
+        }, () => {
           byId("guest-empty").textContent = "Online guests unavailable. Check the Firebase rules. · 请检查 Firebase 规则。";
         });
       }
@@ -299,6 +361,26 @@ onSubmit("add-points", async () => {
   const submitted = reason.value.trim();
   await score(byId("points-team").value, byId("points-value").valueAsNumber, submitted);
   if (reason.value.trim() === submitted) reason.value = "";
+});
+
+onSubmit("deal-imposter", async () => {
+  const wordField = byId("secret-word");
+  const decoyField = byId("decoy-word");
+  const deal = {
+    id: crypto.randomUUID(),
+    word: wordField.value.trim(),
+    decoy: decoyField.value.trim(),
+    imposters: byId("imposter-count").valueAsNumber,
+    players: shufflePlayers(Object.entries(guests ?? {}))
+  };
+  await changeRoom(roomCode, (current) => dealImposterRound(current, deal));
+  wordField.value = "";
+  decoyField.value = "";
+});
+
+byId("end-imposter").addEventListener("click", () => {
+  const id = room?.scoreboard.round?.id;
+  if (id) perform(() => changeRoom(roomCode, (current) => finishImposterRound(current, id)));
 });
 
 byId("undo").addEventListener("click", () => {
