@@ -50,8 +50,23 @@
         <div id="joined-scores" class="score-grid" aria-label="Team scores · 队伍比分"></div>
       </section>
 
+      <p id="player-status" class="status-line" role="status"></p>
+      <section class="panel" id="public-game" hidden></section>
+      <section class="panel private-card" id="phone-controls" hidden></section>
+      <section class="panel private-card" id="mystery-phone" hidden></section>
+      <section class="panel" id="public-mystery" hidden></section>
       <section class="panel" aria-labelledby="profile-heading">
         <h2 id="profile-heading">Your player · 你的资料</h2>
+        <div id="profile-preview"></div>
+        <details class="profile-editor">
+          <summary>Edit your player bubble · 自定义玩家头像</summary>
+          <form id="edit-profile" class="form-row">
+            <label>Emoji · 表情 <select id="avatar-emoji"></select></label>
+            <label>Bubble colour · 名字颜色 <input id="bubble-colour" type="color" value="#f2dce3"></label>
+            <label>Upload a photo · 上传照片 <input id="avatar-photo" type="file" accept="image/*"></label>
+            <button id="save-profile" type="submit">Save bubble · 保存</button>
+          </form>
+        </details>
         <dl class="player-facts">
           <div><dt>Name · 名字</dt><dd id="player-name"></dd></div>
           <div><dt>Team · 队伍</dt><dd id="player-team"></dd></div>
@@ -69,7 +84,6 @@
         <p id="private-help"></p>
       </section>
 
-      <p id="player-status" class="status-line" role="status"></p>
       <a href="./index.html">← Online menu · 在线菜单</a>
     </div>
   </main>

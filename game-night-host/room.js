@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { child, get, getDatabase, onValue, ref, runTransaction, set } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import { child, get, getDatabase, onValue, ref, runTransaction, serverTimestamp, set } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyCiFmKjoubfKJTyzE2AAh3U7_bJ8kwgrM8",
@@ -84,14 +84,18 @@ export async function joinRoom(code, nickname) {
     throw new Error("No room matches that code. · 找不到该房间。");
   }
   const membership = child(guestsRef(code), user.uid);
-  const result = await runTransaction(membership, (current) => current ?? name, { applyLocally: false });
+  const result = await runTransaction(membership, (current) => current ?? { name, joinedAt: serverTimestamp() }, { applyLocally: false });
   if (!result.committed) throw new Error("Couldn’t join this room. · 无法加入房间。");
-  return { uid: user.uid, name: result.snapshot.val() };
+  return { uid: user.uid, name: guestName(result.snapshot.val()) };
+}
+
+export function guestName(guest) {
+  return typeof guest === "string" ? guest : guest?.name;
 }
 
 export async function joinedPlayer(code) {
   const user = await connect();
-  const name = (await get(child(guestsRef(code), user.uid))).val();
+  const name = guestName((await get(child(guestsRef(code), user.uid))).val());
   return name ? { uid: user.uid, name } : null;
 }
 
@@ -160,4 +164,13 @@ export function undoPoints(room, expectedId) {
   if (!team) return "The team for that entry is missing.";
   team.score -= entry.amount;
   delete room.history[id];
+}
+
+export function watchRoomDetail(code, path, receive, reject) {
+  return onValue(child(roomRef(code), path), (snapshot) => receive(snapshot.val()), reject);
+}
+
+export async function savePlayerData(code, kind, value) {
+  const { uid } = await connect();
+  return set(child(roomRef(code), `${kind}/${uid}`), value);
 }

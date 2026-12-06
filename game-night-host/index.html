@@ -27,7 +27,7 @@
         <label>Game night name · 活动名称
           <input id="room-title" maxlength="48" value="Family Game Night" required>
         </label>
-        <button type="submit">Create room · 创建</button>
+        <button type="submit" disabled>Create room · 创建</button>
       </form>
       <a id="resume" hidden>Resume last room · 继续上次房间</a>
     </section>
@@ -44,49 +44,45 @@
       <div id="scores" class="score-grid"></div>
     </section>
 
+    <section class="panel screen-game" id="public-game" hidden></section>
+
     <div id="host-controls" class="dashboard" hidden>
-      <section class="panel" aria-labelledby="teams-heading">
-        <h2 id="teams-heading">Teams · 队伍</h2>
-        <form id="add-team" class="form-row">
-          <label>New team · 新队伍 <input id="team-name" maxlength="32" required></label>
-          <button type="submit">Add team · 添加</button>
-        </form>
-        <div id="teams" class="rows"></div>
-      </section>
-
-      <section class="panel" aria-labelledby="players-heading">
-        <h2 id="players-heading">Players · 玩家</h2>
-        <h3 class="subheading">Joined online · 在线玩家</h3>
-        <p id="guest-empty" class="muted">Loading players… · 正在加载…</p>
-        <div id="guests" class="rows"></div>
-        <h3 class="subheading">In-person players · 现场玩家</h3>
-        <form id="add-player" class="form-row">
-          <label>Nickname · 昵称 <input id="player-name" maxlength="24" required></label>
-          <label>Team · 队伍 <select id="player-team" required></select></label>
-          <button type="submit">Add player · 添加</button>
-        </form>
-        <div id="players" class="rows"></div>
-      </section>
-
-      <section class="panel game-panel" aria-labelledby="imposter-heading">
+      <section class="panel team-panel" aria-labelledby="teams-heading">
         <div class="section-head">
-          <h2 id="imposter-heading">Imposter · 谁是内鬼</h2>
-          <p id="imposter-status" class="muted"></p>
+          <div>
+            <h2 id="teams-heading">Teams · 队伍</h2>
+            <p id="guest-empty" class="muted">Loading players… · 正在加载…</p>
+          </div>
+          <form id="add-team" class="form-row">
+            <label>Team name · 队名 <input id="team-name" maxlength="32" placeholder="Team name"></label>
+            <button type="submit">+ Add team · 添加队伍</button>
+          </form>
         </div>
-        <form id="deal-imposter" class="form-row">
-          <label>Secret word · 秘密词语 <input id="secret-word" maxlength="80" placeholder="Airport" autocomplete="off" required></label>
-          <label>Imposter word (optional) · 内鬼词语（选填） <input id="decoy-word" maxlength="80" placeholder="Train station" autocomplete="off"></label>
-          <label class="amount">Imposters · 内鬼人数 <input id="imposter-count" type="number" value="1" min="1" step="1" required></label>
-          <button id="deal-button" type="submit" disabled>Deal private cards · 发身份卡</button>
-        </form>
-        <div id="active-imposter" hidden>
-          <details id="host-role-details">
-            <summary>Show host-only answers · 主持人查看答案</summary>
-            <p id="host-secret"></p>
-            <ul id="host-imposters"></ul>
-          </details>
-          <button id="end-imposter" type="button" class="secondary">End round · 结束本轮</button>
+        <div id="teams" class="team-columns"></div>
+        <details class="in-person">
+          <summary>Add an in-person player · 添加现场玩家</summary>
+          <form id="add-player" class="form-row">
+            <label>Nickname · 昵称 <input id="player-name" maxlength="24" required></label>
+            <label>Team · 队伍 <select id="player-team" required></select></label>
+            <button type="submit">Add player · 添加</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="panel game-panel" aria-labelledby="games-heading">
+        <div class="section-head">
+          <div>
+            <h2 id="games-heading">Play a game · 开始游戏</h2>
+          </div>
+          <label class="game-picker">Select game · 选择游戏 <select id="game-picker"></select></label>
         </div>
+        <div id="game-settings"></div>
+        <div id="game-controls" hidden></div>
+      </section>
+
+      <section class="panel mystery-panel" aria-labelledby="mystery-heading">
+        <h2 id="mystery-heading">Mystery setup · 推理设置</h2>
+        <div id="mystery-controls"></div>
       </section>
 
       <section class="panel history" aria-labelledby="points-heading">
@@ -105,6 +101,7 @@
         <p id="history-empty">No points recorded yet. · 暂无记分。</p>
       </section>
     </div>
+    <section class="panel screen-game" id="public-mystery" hidden></section>
   </main>
 </body>
 </html>

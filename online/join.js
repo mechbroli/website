@@ -1,7 +1,10 @@
 import {
   joinedPlayer, joinRoom, orderedTeams, readScoreboard, requestTeam, roomCodePattern,
-  watchPlayerCard, watchRoom, watchRoster, watchTeamRequest
+  savePlayerData, watchPlayerCard, watchRoom, watchRoomDetail, watchRoster, watchTeamRequest
 } from "../game-night-host/room.js";
+import { createPlayerGames } from "./player-games.js";
+import { emojis, playerBubble, preparePhoto } from "../games/profile.js";
+import { showTimer } from "../games/game-view.js";
 
 const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -14,6 +17,15 @@ const joinTeam = byId("join-team");
 const requestedTeam = byId("requested-team");
 let previewRequest = 0;
 let active;
+const renderGames = createPlayerGames((message) => status(message, true, "player-status"));
+const avatarEmoji = byId("avatar-emoji");
+const bubbleColour = byId("bubble-colour");
+const avatarPhoto = byId("avatar-photo");
+for (const emoji of emojis) {
+  const option = element("option", emoji);
+  option.value = emoji;
+  avatarEmoji.append(option);
+}
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -88,8 +100,11 @@ function renderRole(session) {
   const card = session.card?.roundId === round?.id ? session.card : null;
   const imposter = card?.role === "imposter";
   const role = imposter ? "Imposter · 内鬼" : "Civilian · 平民";
-  const waiting = round ? "Waiting for the next deal · 等待下一轮发牌" : "Waiting for a round · 等待开局";
-  byId("player-role").textContent = card ? role : waiting;
+  const gameCard = session.gameCard?.id === round?.id ? session.gameCard : null;
+  const mysteryCard = session.mysteryCard?.id === session.scoreboard.mystery?.id
+    && session.scoreboard.mystery?.stage !== "revealed" ? session.mysteryCard : null;
+  const waiting = round ? "Waiting for the next game · 等待下一局" : "Waiting for a game · 等待开局";
+  byId("player-role").textContent = [mysteryCard?.role, gameCard?.role ?? (card ? role : undefined)].filter(Boolean).join(" · ") || waiting;
   byId("private-card").hidden = !card;
   byId("private-role").textContent = card ? role : "";
   byId("private-word").hidden = !card?.word;
@@ -105,11 +120,17 @@ function renderProfile(session) {
   const team = scoreboard.teams?.[teamId];
   const teammates = team ? Object.entries(roster)
     .filter(([id, player]) => id !== uid && player.teamId === teamId)
-    .map(([, player]) => player.name)
-    .sort((a, b) => a.localeCompare(b)) : [];
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name)) : [];
   byId("player-name").textContent = name;
+  byId("profile-preview").replaceChildren(playerBubble(name, session.profiles?.[uid]));
+  const teammatesNode = byId("player-teammates");
+  if (teammates.length) {
+    teammatesNode.replaceChildren(...teammates.map(([id, { name }]) => playerBubble(name, session.profiles?.[id])));
+  } else {
+    teammatesNode.textContent = team ? "No teammates yet · 暂无队友" : "—";
+  }
   byId("player-team").textContent = team?.name ?? "Unassigned · 待分配";
-  byId("player-teammates").textContent = teammates.join(" · ") || (team ? "No teammates yet · 暂无队友" : "—");
+
 }
 
 function renderRequest(session) {
@@ -123,6 +144,7 @@ function render(session) {
   renderProfile(session);
   renderRole(session);
   renderRequest(session);
+  renderGames(session);
   byId("entry-header").hidden = true;
   byId("portal").hidden = true;
   byId("joined-room").hidden = false;
@@ -131,8 +153,11 @@ function render(session) {
 
 function openRoom(code, player) {
   active?.stop.forEach((stop) => stop());
-  const session = { ...player, code, stop: [], roster: {}, preference: "", card: null };
+  const session = { ...player, code, stop: [], roster: {}, preference: "", card: null, profiles: {} };
   active = session;
+  avatarPhoto.value = "";
+  avatarEmoji.value = emojis[0];
+  bubbleColour.value = "#f2dce3";
   const url = new URL(location.href);
   url.search = "";
   url.searchParams.set("room", code);
@@ -174,7 +199,27 @@ function openRoom(code, player) {
     watchPlayerCard(code, player.uid, (value) => {
       session.card = value;
       if (active === session && session.scoreboard) renderRole(session);
-    }, playerError)
+    }, playerError),
+    watchRoomDetail(code, "profiles", (value) => {
+      if (active !== session) return;
+      session.profiles = value ?? {};
+      if (!session.profileReady) {
+        session.profileReady = true;
+        const saved = session.profiles[player.uid];
+        avatarEmoji.value = saved?.emoji ?? emojis[0];
+        bubbleColour.value = saved?.colour ?? "#f2dce3";
+      }
+      if (session.scoreboard) renderProfile(session);
+    }, playerError),
+    ...Object.entries({ gameCard: "gameCards", mysteryCard: "mysteryCards", action: "inbox", ballot: "ballots" }).map(([key, path]) =>
+      watchRoomDetail(code, `${path}/${player.uid}`, (value) => {
+        if (active !== session) return;
+        session[key] = value;
+        if (session.scoreboard) {
+          renderRole(session);
+          renderGames(session);
+        }
+      }, playerError))
   );
   return session;
 }
@@ -192,6 +237,51 @@ async function savePreference(session, teamId) {
     if (active === session && session.scoreboard) renderRequest(session);
   }
 }
+
+byId("edit-profile").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!active) return;
+  const session = active;
+  const save = byId("save-profile");
+  const profile = { emoji: avatarEmoji.value, colour: bubbleColour.value };
+  const file = avatarPhoto.files[0];
+  if (!file && session.profiles[session.uid]?.emoji === profile.emoji && session.profiles[session.uid]?.photo) {
+    profile.photo = session.profiles[session.uid].photo;
+  }
+  save.disabled = true;
+  try {
+    if (file) profile.photo = await preparePhoto(file);
+    await savePlayerData(session.code, "profiles", profile);
+    if (active === session) {
+      avatarPhoto.value = "";
+      status("Player bubble saved. · 已保存。", false, "player-status");
+    }
+  } catch (error) {
+    if (active === session) status(error.message || "Couldn’t save your profile.", true, "player-status");
+  } finally {
+    save.disabled = false;
+  }
+});
+
+const useEmoji = element("button", "Use emoji · 使用表情", "secondary");
+useEmoji.type = "button";
+useEmoji.addEventListener("click", async () => {
+  if (!active) return;
+  const session = active;
+  useEmoji.disabled = true;
+  try {
+    await savePlayerData(session.code, "profiles", { emoji: avatarEmoji.value, colour: bubbleColour.value });
+    if (active === session) {
+      avatarPhoto.value = "";
+      status("Emoji saved. · 已保存表情。", false, "player-status");
+    }
+  } catch (error) {
+    if (active === session) status(error.message || "Couldn’t save your emoji.", true, "player-status");
+  } finally {
+    useEmoji.disabled = false;
+  }
+});
+byId("edit-profile").append(useEmoji);
 
 codeField.addEventListener("input", previewTeams);
 requestedTeam.addEventListener("change", () => {
@@ -236,4 +326,5 @@ async function start() {
   joinButton.disabled = false;
 }
 
+setInterval(showTimer, 250);
 start();
