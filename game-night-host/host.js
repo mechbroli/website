@@ -1,5 +1,5 @@
 import {
-  changeRoom, connect, createRoom, guestName, latestEntries, orderedTeams, recordPoints,
+  changeRoom, connect, createRoom, endRoom, guestName, latestEntries, orderedTeams, recordPoints,
   roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom
 } from "./room.js";
 import { canProcess, controlGame, currentActions, processActions } from "../games/online-games.js";
@@ -14,7 +14,10 @@ let roomCode = params.get(view === "tv" ? "tv" : "room")?.toUpperCase();
 let room;
 let online = false;
 let busy = false;
-let watchingGuests = false;
+let stopGuests;
+let stopRoom;
+let roomSeen = false;
+let sessionId;
 let guests = null;
 let assigning = false;
 let workingActions = false;
@@ -47,7 +50,7 @@ function status(text, error = false) {
 }
 
 function errorMessage(error) {
-  const code = String(error?.code ?? "").toLowerCase();
+  const code = String(error?.code ?? error?.message ?? "").toLowerCase();
   if (code === "permission_denied" || code === "permission-denied") {
     return "Firebase denied access. Check the published dashboard rules and use the browser that created the room.";
   }
@@ -64,7 +67,7 @@ async function perform(action) {
   status("Saving… · 正在保存…");
   try {
     await action();
-    status(online ? "Saved · 已保存" : "Reconnecting… · 正在重新连接…");
+    status(roomSeen || roomCode ? (online ? "Saved · 已保存" : "Reconnecting… · 正在重新连接…") : "");
   } catch (error) {
     status(errorMessage(error), true);
   } finally {
@@ -108,7 +111,14 @@ function score(teamId, amount, reason = "") {
 
 function renderLeaderboard(scoreboard) {
   byId("room-name").textContent = scoreboard.title;
-  byId("room-code").textContent = `Room ${roomCode} · 房间 ${roomCode}`;
+  const mystery = scoreboard.mode === "mystery" || Boolean(scoreboard.mystery);
+  const lobby = !scoreboard.mystery && !scoreboard.round;
+  byId("join-banner").hidden = !lobby;
+  byId("lobby-status").textContent = mystery ? "Mystery lobby · 推理大厅" : "Game Night lobby · 游戏大厅";
+  byId("room-code").textContent = roomCode;
+  byId("room-phase").textContent = scoreboard.mystery?.stage === "briefing" ? "Mystery briefing · 故事与身份"
+    : mystery ? "Mystery Night · 推理之夜" : "Regular Game Night · 普通游戏夜";
+  document.body.dataset.phase = scoreboard.mystery?.stage ?? (lobby ? "lobby" : "playing");
   const teams = orderedTeams(scoreboard);
   const focused = document.activeElement?.dataset.shortcut;
   const cards = teams.map(([id, team]) => {
@@ -337,10 +347,18 @@ function render(current) {
   const scoreboard = view === "tv" ? current : current?.scoreboard;
   byId("leaderboard").hidden = !scoreboard;
   byId("host-controls").hidden = view !== "host" || !scoreboard;
-  if (!scoreboard) {
-    status("This room could not be found. · 找不到房间。", true);
+  if (!scoreboard || current.cleanupClaim || (sessionId && scoreboard.sessionId !== sessionId)) {
+    byId("join-banner").hidden = true;
+    byId("leaderboard").hidden = true;
+    byId("host-controls").hidden = true;
+    byId("public-game").hidden = true;
+    byId("public-mystery").hidden = true;
+    if (roomSeen) showEnded();
+    else status("This room could not be found. · 找不到房间。", true);
     return;
   }
+  roomSeen = true;
+  sessionId = scoreboard.sessionId;
   renderLeaderboard(scoreboard);
   const publicGameKey = JSON.stringify([scoreboard.round ?? null, scoreboard.teams]);
   if (previousPublicGame !== publicGameKey) {
@@ -350,7 +368,10 @@ function render(current) {
   const publicMysteryKey = JSON.stringify(scoreboard.mystery ?? null);
   if (previousPublicMystery !== publicMysteryKey) {
     previousPublicMystery = publicMysteryKey;
-    renderPublicMystery(byId("public-mystery"), scoreboard.mystery);
+    const story = byId("public-mystery");
+    renderPublicMystery(story, scoreboard.mystery);
+    if (scoreboard.mystery?.stage === "briefing") byId("leaderboard").before(story);
+    else document.querySelector("main").append(story);
   }
   if (view === "tv") return;
 
@@ -373,6 +394,22 @@ function render(current) {
   handleActions();
 }
 
+function showEnded() {
+  const endedCode = roomCode;
+  stopRoom?.();
+  stopGuests?.();
+  stopRoom = stopGuests = undefined;
+  for (const id of ["join-banner", "leaderboard", "host-controls", "public-game", "public-mystery", "room-home"]) byId(id).hidden = true;
+  byId("room-ended").hidden = false;
+  try { if (savedRoom() === endedCode) localStorage.removeItem(lastRoomKey); } catch { /* Storage is optional. */ }
+  if (view === "host") history.replaceState(null, "", location.pathname);
+  room = undefined;
+  guests = null;
+  roomCode = undefined;
+  roomSeen = false;
+  status("");
+}
+
 function openRoom(code) {
   roomCode = code;
   byId("setup").hidden = true;
@@ -381,17 +418,18 @@ function openRoom(code) {
     byId("room-home").hidden = false;
     byId("tv-link").href = linkFor("tv", code).href;
     byId("tv-link").hidden = false;
+    byId("end-room").hidden = false;
+    byId("copy-invite").hidden = false;
     const invite = new URL("../online/index.html", import.meta.url);
     invite.searchParams.set("join", code);
     byId("invite-url").value = invite.href;
     byId("invite").hidden = false;
   }
-  watchRoom(code, view, (snapshot) => {
+  stopRoom = watchRoom(code, view, (snapshot) => {
     if (view === "host" && snapshot) {
       rememberRoom(code);
-      if (!watchingGuests) {
-        watchingGuests = true;
-        watchGuests(code, (value) => {
+      if (!stopGuests) {
+        stopGuests = watchGuests(code, (value) => {
           guests = value;
           if (room) render(room);
         }, () => {
@@ -400,7 +438,7 @@ function openRoom(code) {
       }
     }
     render(snapshot);
-  }, (error) => status(errorMessage(error), true));
+  }, (error) => roomSeen ? showEnded() : status(errorMessage(error), true));
 }
 
 function onSubmit(id, task) {
@@ -413,7 +451,8 @@ function onSubmit(id, task) {
 onSubmit("create-room", async () => {
   const title = byId("room-title").value.trim();
   if (!title) throw new Error("Enter a name for this game night.");
-  openRoom(await createRoom(title));
+  const mode = document.querySelector('input[name="room-mode"]:checked').value;
+  openRoom(await createRoom(title, mode, byId("custom-code").value));
 });
 
 onSubmit("add-team", async () => {
@@ -490,16 +529,35 @@ async function start() {
   byId("setup").hidden = false;
 }
 
+byId("end-room").addEventListener("click", () => {
+  if (!roomCode || !window.confirm("End this room and permanently delete its players, scores and game data? · 结束房间并删除本局数据？")) return;
+  const code = roomCode;
+  perform(async () => {
+    await endRoom(code);
+    if (roomCode === code) showEnded();
+  });
+});
+
+byId("copy-invite").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(byId("invite-url").value);
+    status("Invite link copied · 邀请链接已复制");
+  } catch {
+    byId("invite-url").select();
+    status("Select and copy the invite link below. · 请复制下方的邀请链接。");
+  }
+});
+
 byId("invite-url").addEventListener("focus", (event) => event.currentTarget.select());
 
 setInterval(() => {
   showTimer();
   const round = room?.scoreboard.round;
   const now = Date.now();
-  if (view === "host" && online && !busy && round?.game === "charades" &&
-    round.stage === "acting" && now > round.deadline && timedOutRound !== round.id) {
+  if (view === "host" && online && !busy && ((round?.game === "charades" && round.stage === "acting") ||
+    (round?.game === "translation" && round.stage === "playing" && round.deadline)) && now > round.deadline && timedOutRound !== round.id) {
     timedOutRound = round.id;
-    commit((current) => controlGame(current, round.id, "finishCharades", undefined, now));
+    commit((current) => controlGame(current, round.id, round.game === "translation" ? "finishTranslation" : "finishCharades", undefined, now));
   }
 }, 250);
 

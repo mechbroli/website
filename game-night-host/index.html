@@ -23,22 +23,48 @@
 
     <section class="panel" id="setup" aria-labelledby="setup-title" hidden>
       <h2 id="setup-title">Start a room · 创建房间</h2>
-      <form id="create-room" class="form-row">
+      <form id="create-room">
+        <fieldset class="mode-picker">
+          <legend>Choose a format · 选择模式</legend>
+          <label class="mode-card"><input type="radio" name="room-mode" value="regular" checked>
+            <strong>Regular Game Night</strong><span>普通游戏夜 · Pick a game whenever you’re ready.</span>
+          </label>
+          <label class="mode-card"><input type="radio" name="room-mode" value="mystery">
+            <strong>Mystery Night</strong><span>推理之夜 · Build a lineup, deal secret roles and solve a case.</span>
+          </label>
+        </fieldset>
+        <div class="form-row">
         <label>Game night name · 活动名称
           <input id="room-title" maxlength="48" value="Family Game Night" required>
         </label>
+        <label>Custom join code (optional) · 自定义房间码（选填）
+          <input id="custom-code" maxlength="10" pattern="[A-Za-z0-9]{4,10}" placeholder="e.g. TROPHY" autocomplete="off" title="4–10 English letters or digits">
+        </label>
         <button type="submit" disabled>Create room · 创建</button>
+        </div>
       </form>
       <a id="resume" hidden>Resume last room · 继续上次房间</a>
+    </section>
+
+    <section class="join-banner" id="join-banner" hidden>
+      <div><p id="lobby-status"></p><p id="join-banner-label">Join code · 房间码</p><strong id="room-code"></strong></div>
+      <button type="button" id="copy-invite" hidden>Copy invite link · 复制邀请链接</button>
+    </section>
+    <section class="panel" id="room-ended" hidden>
+      <h2>Session ended · 房间已结束</h2>
+      <a href="./">Host a new room · 创建新房间</a>
     </section>
 
     <section class="panel" id="leaderboard" aria-labelledby="room-name" hidden>
       <div class="section-head">
         <div>
           <h2 id="room-name"></h2>
-          <p id="room-code"></p>
+          <p id="room-phase" class="muted"></p>
         </div>
-        <a id="tv-link" class="button secondary" target="_blank" rel="noopener" hidden>Open TV scoreboard · 打开电视记分板</a>
+        <div class="game-actions">
+          <a id="tv-link" class="button secondary" target="_blank" rel="noopener" hidden>Open TV scoreboard · 打开电视记分板</a>
+          <button id="end-room" type="button" class="secondary" hidden>End room · 结束房间</button>
+        </div>
       </div>
       <label id="invite" hidden>Invite link · 邀请链接 <input id="invite-url" type="url" readonly></label>
       <div id="scores" class="score-grid"></div>
@@ -69,7 +95,13 @@
         </details>
       </section>
 
-      <section class="panel game-panel" aria-labelledby="games-heading">
+      <section class="panel mystery-panel" id="mystery-panel" aria-labelledby="mystery-heading">
+        <h2 id="mystery-heading">Mystery setup · 推理设置</h2>
+        <div id="lineup-controls"></div>
+        <div id="mystery-controls"></div>
+      </section>
+
+      <section class="panel game-panel" id="game-panel" aria-labelledby="games-heading">
         <div class="section-head">
           <div>
             <h2 id="games-heading">Play a game · 开始游戏</h2>
@@ -78,11 +110,7 @@
         </div>
         <div id="game-settings"></div>
         <div id="game-controls" hidden></div>
-      </section>
-
-      <section class="panel mystery-panel" aria-labelledby="mystery-heading">
-        <h2 id="mystery-heading">Mystery setup · 推理设置</h2>
-        <div id="mystery-controls"></div>
+        <iframe id="local-board" class="local-board" title="Offline game controls" hidden></iframe>
       </section>
 
       <section class="panel history" aria-labelledby="points-heading">

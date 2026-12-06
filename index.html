@@ -202,6 +202,8 @@ h1 { font: 700 clamp(29px, 4.2vw, 58px)/1.03 var(--serif); letter-spacing: -.042
   .board .cell { min-height: 52px; }
   .photo-turn { grid-template-columns: minmax(0, 1fr); }
 }
+body.hosted-game .masthead, body.hosted-game #sidebar { display: none !important; }
+body.hosted-game .layout { display: block; margin-top: 0; }
 </style>
 </head>
 <body>
@@ -5386,7 +5388,10 @@ document.querySelectorAll('[data-lang]').forEach((button) => {
   });
 });
 
-selectGame(state.game);
+const hostedGame = new URLSearchParams(location.search).get('game');
+const selectedHostedGame = games.find(({ id }) => id === hostedGame);
+if (selectedHostedGame && window.parent !== window) document.body.classList.add('hosted-game');
+selectGame(selectedHostedGame ?? state.game);
 draw();
 
 </script>

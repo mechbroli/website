@@ -1,5 +1,15 @@
-import { games, whispersModes } from "./online-games.js";
+import { whispersModes } from "./online-games.js";
 import { node } from "./profile.js";
+import { gameName, localText } from "./catalog.js";
+
+function displayText(value, lang) {
+  return !lang && value?.en && value?.zh ? `${value.en}
+${value.zh}` : localText(value, lang);
+}
+
+function text(language, en, zh) {
+  return language ? (language === "zh" ? zh : en) : `${en} · ${zh}`;
+}
 
 export function button(label, onClick, disabled = false) {
   const control = node("button", label);
@@ -11,6 +21,7 @@ export function button(label, onClick, disabled = false) {
 
 export function field(label, control) {
   const container = node("label", label);
+  if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
   container.append(control);
   return container;
 }
@@ -81,7 +92,7 @@ export function showTimer() {
   }
 }
 
-export function wordGrid(round, key, guess) {
+export function wordGrid(round, key, guess, lang) {
   const grid = node("div", undefined, "word-grid");
   round.words.forEach(([en, zh], index) => {
     const open = round.opened?.["c" + index];
@@ -91,37 +102,57 @@ export function wordGrid(round, key, guess) {
     if (open || key?.[index]) {
       const type = open ?? key[index];
       tile.dataset.wordRole = type;
-      tile.append(node("small", { red: "Red", blue: "Blue", neutral: "Neutral", loss: "Loss" }[type]));
+      const [enRole, zhRole] = { red: ["Red", "红队"], blue: ["Blue", "蓝队"], neutral: ["Neutral", "中立"], loss: ["Loss", "淘汰"] }[type];
+      tile.append(node("small", lang === "zh" ? zhRole : enRole));
     }
     grid.append(tile);
   });
   return grid;
 }
 
-export function renderPublicGame(target, scoreboard, board = true) {
+export function renderPublicGame(target, scoreboard, board = true, lang) {
   const round = scoreboard?.round;
   target.replaceChildren();
   target.hidden = !round;
   if (!round) return;
-  target.append(node("h2", games[round.game]));
+  const t = (en, zh) => text(lang, en, zh);
+  target.append(node("h2", gameName(round.game, lang)));
   if (round.winner) target.append(node("p", `${teamName(scoreboard, round.winner)} wins · 获胜`, "game-result"));
+  if (round.kind === "table") {
+    if (round.shared) target.append(node("p", displayText(round.shared, lang), "story"));
+    else target.append(node("p", t("Follow the host’s instructions and play together in the room.", "请听主持人的说明，在现场一起玩。")));
+    if (round.recipientName) target.append(node("p", t(`Private prompt sent to ${round.recipientName}.`, `私人题目已发送给 ${round.recipientName}。`), "muted"));
+    return;
+  }
+  if (round.game === "translation") {
+    target.append(node("p", t(`${roundName(round, round.lead)} gives clues. Call out your answers.`, `${roundName(round, round.lead)} 出提示，大家口头抢答。`)));
+    if (round.stage !== "complete" && round.deadline) {
+      const timer = node("strong", "", "game-timer");
+      timer.dataset.deadline = round.deadline;
+      target.append(timer);
+      target.append(node("p", t(`${round.passed}/2 passes used`, `已跳过 ${round.passed}/2 次`)));
+    }
+    addItems(target, Object.entries(round.teams).map(([side, id]) => `${teamName(scoreboard, id)} · ${round.points[side]}`));
+    showTimer();
+    return;
+  }
   if (round.game === "codenames") {
     if (round.stage !== "complete") {
-      const next = round.stage === "clue" ? "waiting for a clue · 等待提示" : "choosing words · 正在猜词";
+      const next = round.stage === "clue" ? t("waiting for a clue", "等待提示") : t("choosing words", "正在猜词");
       target.append(node("p", `${teamName(scoreboard, round.teams[round.turn])} · ${next}`));
     }
-    target.append(node("p", `Red 红队 ${round.left.red} · Blue 蓝队 ${round.left.blue} · words left / 剩余词语`));
-    if (round.clue) target.append(node("p", `Clue 提示 · ${round.clue.text} (${round.clue.count})`, "game-result"));
-    if (board) target.append(wordGrid(round));
+    target.append(node("p", t(`Words left · Red ${round.left.red} · Blue ${round.left.blue}`, `剩余词语 · 红队 ${round.left.red} · 蓝队 ${round.left.blue}`)));
+    if (round.clue) target.append(node("p", t(`Clue · ${round.clue.text} (${round.clue.count})`, `提示 · ${round.clue.text}（${round.clue.count}）`), "game-result"));
+    if (board) target.append(wordGrid(round, null, null, lang));
   } else if (round.game === "crops") {
-    target.append(node("p", `Phase ${round.phase} · Round ${(round.step % 3) + 1} of 3`));
+    target.append(node("p", t(`Phase ${round.phase} · Round ${(round.step % 3) + 1} of 3`, `第 ${round.phase} 阶段 · 第 ${(round.step % 3) + 1}/3 局`)));
     if (round.stage === "choosing") {
       addItems(target, round.pots.map((amount, i) => `${round.phase === 2 ? "Centre pot" : "Pot " + String.fromCharCode(65 + i)} · ${amount} tokens`));
     }
     if (round.tied) target.append(node("p", `Tie · ${round.tied.map((id) => round.teams[id]).join(", ")}`, "game-result"));
     addItems(target, Object.entries(round.teams).map(([id, name]) =>
       `${name} · ${round.balances[id]} tokens${["revealed", "complete"].includes(round.stage) && round.reveal?.[id] ? " · " + round.reveal[id] : ""}`));
-    if (round.stage === "choosing") target.append(node("p", "Captains lock in a choice on their phones. · 队长在手机上秘密选择。", "muted"));
+    if (round.stage === "choosing") target.append(node("p", t("Captains lock in a choice on their phones.", "队长在手机上秘密选择。"), "muted"));
   } else if (round.game === "charades") {
     const timer = node("strong", "", "game-timer");
     timer.dataset.deadline = round.deadline;
@@ -147,7 +178,7 @@ export function renderPublicGame(target, scoreboard, board = true) {
       return;
     }
     if (round.stage === "clues" || round.stage === "voting") {
-      target.append(node("p", round.stage === "clues" ? "Give a short clue for your word. · 写一句线索。" : "Vote for a suspect on your phone. · 在手机上投票。"));
+      target.append(node("p", round.stage === "clues" ? t("Give a short clue for your word.", "写一句线索。") : t("Vote for a suspect on your phone.", "在手机上投票。")));
     }
     if (round.clues) addItems(target, Object.entries(round.clues).map(([uid, clue]) => `${roundName(round, uid)} · ${clue}`));
     if (round.solution) {
@@ -158,25 +189,35 @@ export function renderPublicGame(target, scoreboard, board = true) {
   }
 }
 
-export function renderPublicMystery(target, mystery) {
+export function renderPublicMystery(target, mystery, lang) {
   target.replaceChildren();
   target.hidden = !mystery;
   if (!mystery) return;
-  target.append(node("h2", "The Mystery · 推理之夜"), node("p", mystery.story, "story"));
+  const t = (en, zh) => text(lang, en, zh);
+  target.toggleAttribute("data-briefing", mystery.stage === "briefing" && !lang);
+  target.append(node("h2", t("The Mystery", "推理之夜")), node("p", displayText(mystery.story, lang), "story"));
   const reports = Object.values(mystery.reports ?? {}).sort((a, b) => a.number - b.number);
-  for (const { game, number: order, success, clues } of reports) {
+  if (lang && !reports.length) target.append(node("p", t("Recovered clues will appear here after each game.", "每局结束后，获得的线索会出现在这里。"), "muted"));
+  for (const { game, gameId, number: order, success, clues } of reports) {
     const report = node("details", undefined, "mystery-report");
     report.open = order === reports.length;
-    report.append(node("summary", `Game ${order} · ${game} · ${success} secret task${success === 1 ? "" : "s"} completed`));
-    if (clues) addItems(report, clues);
-    else report.append(node("p", "No public evidence recovered. · 没有获得公开线索。"));
+    const title = gameId ? gameName(gameId, lang) : game;
+    report.append(node("summary", t(`Game ${order} · ${title} · ${success} secret task${success === 1 ? "" : "s"} completed`,
+      `第 ${order} 局 · ${title} · 完成了 ${success} 项秘密任务`)));
+    if (clues) {
+      const list = node("ul", undefined, "game-list evidence-list");
+      clues.forEach((clue) => list.append(node("li", displayText(clue, lang))));
+      report.append(list);
+    } else report.append(node("p", t("No public evidence recovered.", "本局没有获得公开线索。")));
     target.append(report);
   }
-  if (mystery.stage === "voting") target.append(node("p", "Final voting is open on player phones. · 请在手机上投票。", "game-result"));
+  if (mystery.stage === "voting") target.append(node("p", t("Final voting is open on player phones.", "请在手机上完成最终投票。"), "game-result"));
   if (mystery.result) {
-    target.append(node("p", `Imposters · ${mystery.result.imposters.map((uid) => mystery.names[uid]).join(", ")}`, "game-result"));
-    target.append(node("p", `${mystery.result.ballots} anonymous ballots · 匿名投票`));
-    const weight = mystery.vote === "ranked" ? "points" : "votes";
-    addItems(target, Object.entries(mystery.result.tallies).sort((a, b) => b[1] - a[1]).map(([uid, total]) => `${mystery.names[uid]} · ${total} ${weight}`));
+    const imposters = mystery.result.imposters.map((uid) => mystery.names[uid]).join(", ");
+    target.append(node("p", t(`Imposters · ${imposters}`, `内鬼 · ${imposters}`), "game-result"));
+    target.append(node("p", t(`${mystery.result.ballots} anonymous ballots`, `${mystery.result.ballots} 张匿名选票`)));
+    const weight = mystery.vote === "ranked" ? ["points", "分"] : ["votes", "票"];
+    addItems(target, Object.entries(mystery.result.tallies).sort((a, b) => b[1] - a[1]).map(([uid, total]) =>
+      t(`${mystery.names[uid]} · ${total} ${weight[0]}`, `${mystery.names[uid]} · ${total} ${weight[1]}`)));
   }
 }

@@ -11,34 +11,56 @@
 <body class="online-page">
   <main>
     <header id="entry-header">
-      <a href="../index.html">← Local games · 本地游戏</a>
-      <h1>Play online</h1>
-      <p id="subtitle" lang="zh-Hans">在线游戏</p>
+      <a href="../index.html" data-text="local-games">Local games</a>
+      <h1 data-text="online-title">Play online</h1>
     </header>
 
     <section id="portal" class="entry-grid" aria-label="Enter an online room">
       <a class="panel entry-card" href="../game-night-host/">
-        <strong>HOST <span lang="zh-Hans">主持</span></strong>
-        <span>Create or resume a room, manage teams and keep score.</span>
+        <strong data-text="host-card">Host</strong>
+        <span data-text="host-help">Create or resume a room, manage teams and keep score.</span>
       </a>
       <details id="join-panel" class="panel">
         <summary class="entry-card">
-          <strong>JOIN <span lang="zh-Hans">加入</span></strong>
-          <span>Enter the room code from your host.</span>
+          <strong data-text="join-card">Join</strong>
+          <span data-text="join-help">Enter the room code from your host.</span>
         </summary>
         <form id="join-room" class="form-row">
-          <label>Room code · 房间码
-            <input id="join-code" type="text" maxlength="8" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
+          <label><span data-text="room-code">Room code</span>
+            <input id="join-code" type="text" maxlength="10" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
           </label>
-          <label>Nickname · 昵称
+          <label><span data-text="nickname">Nickname</span>
             <input id="nickname" type="text" maxlength="24" autocomplete="nickname" required>
           </label>
-          <label>Preferred team · 想加入的队伍
+          <label><span data-text="preferred-team">Preferred team</span>
             <select id="join-team" disabled><option value="">No preference · 无偏好</option></select>
           </label>
-          <button id="join-button" type="submit" disabled>Join room · 加入房间</button>
+          <button id="join-button" data-text="join-room" type="submit" disabled>Join room · 加入房间</button>
         </form>
       </details>
+    </section>
+
+    <section id="entry-preferences" class="panel preferences" aria-label="Appearance">
+      <h2 data-text="appearance">Appearance</h2>
+      <div data-appearance-settings></div>
+    </section>
+    <section id="ended-room" class="panel" hidden>
+      <h2 data-text="ended">Session ended</h2>
+      <p data-text="ended-help">The host closed this room.</p>
+      <div class="game-actions">
+        <button type="button" id="read-ended-notes" data-text="my-notes">My Notes</button>
+        <a href="./index.html" data-text="online-menu">Online menu</a>
+      </div>
+    </section>
+    <section id="briefing" class="mystery-briefing" aria-labelledby="briefing-title" hidden>
+      <div class="briefing-inner">
+        <p class="briefing-label" data-text="briefing">Mystery briefing</p>
+        <h1 id="briefing-title" tabindex="-1"></h1>
+        <p class="briefing-story" id="briefing-story"></p>
+        <button type="button" id="reveal-role" data-text="reveal">Reveal my role</button>
+        <div id="briefing-role" hidden></div>
+        <button type="button" id="continue-briefing" data-text="continue" hidden>Continue</button>
+      </div>
     </section>
 
     <p id="join-status" class="status-line" role="status"></p>
@@ -46,45 +68,71 @@
     <div id="joined-room" hidden>
       <section class="panel" aria-labelledby="joined-title">
         <p id="joined-code" class="muted"></p>
+        <p id="joined-phase" class="room-phase" aria-live="polite"></p>
         <h1 id="joined-title"></h1>
         <div id="joined-scores" class="score-grid" aria-label="Team scores · 队伍比分"></div>
       </section>
 
+      <nav class="player-nav" aria-label="Room sections">
+        <button type="button" data-page="play" data-text="play">Play</button>
+        <button type="button" data-page="rules" data-text="rules">Rules</button>
+        <button type="button" data-page="evidence" data-text="evidence" id="evidence-tab" hidden>Evidence</button>
+        <button type="button" data-page="notes" data-text="my-notes">My Notes</button>
+        <button type="button" data-page="profile" data-text="profile">Profile</button>
+      </nav>
+      <button type="button" id="action-notice" class="secondary" hidden></button>
       <p id="player-status" class="status-line" role="status"></p>
+      <div data-screen="play">
+      <section class="panel" id="lobby-wait" hidden>
+        <h2 data-text="waiting">Waiting for the host</h2>
+        <p id="lobby-players"></p>
+      </section>
       <section class="panel" id="public-game" hidden></section>
       <section class="panel private-card" id="phone-controls" hidden></section>
       <section class="panel private-card" id="mystery-phone" hidden></section>
-      <section class="panel" id="public-mystery" hidden></section>
-      <section class="panel" aria-labelledby="profile-heading">
-        <h2 id="profile-heading">Your player · 你的资料</h2>
-        <div id="profile-preview"></div>
-        <details class="profile-editor">
-          <summary>Edit your player bubble · 自定义玩家头像</summary>
-          <form id="edit-profile" class="form-row">
-            <label>Emoji · 表情 <select id="avatar-emoji"></select></label>
-            <label>Bubble colour · 名字颜色 <input id="bubble-colour" type="color" value="#f2dce3"></label>
-            <label>Upload a photo · 上传照片 <input id="avatar-photo" type="file" accept="image/*"></label>
-            <button id="save-profile" type="submit">Save bubble · 保存</button>
-          </form>
-        </details>
-        <dl class="player-facts">
-          <div><dt>Name · 名字</dt><dd id="player-name"></dd></div>
-          <div><dt>Team · 队伍</dt><dd id="player-team"></dd></div>
-          <div><dt>Role · 身份</dt><dd id="player-role"></dd></div>
-          <div><dt>Teammates · 队友</dt><dd id="player-teammates"></dd></div>
-        </dl>
-        <label>Request a team · 申请加入队伍 <select id="requested-team"></select></label>
-        <p class="muted team-help">Your host decides the final teams. · 最终分队由主持人决定。</p>
-      </section>
-
       <section id="private-card" class="panel private-card" aria-labelledby="private-label" hidden>
         <p id="private-label" class="muted">Your private card · 你的秘密卡</p>
         <h2 id="private-role"></h2>
         <p id="private-word"></p>
         <p id="private-help"></p>
       </section>
+      </div>
+      <section class="panel" data-screen="rules" id="rules-panel" hidden></section>
+      <div data-screen="evidence" hidden><section class="panel" id="public-mystery" hidden></section></div>
+      <section class="panel" data-screen="notes" id="notes-panel" hidden>
+        <label id="notes-label" for="player-notes" data-text="my-notes">My Notes</label>
+        <p id="notes-caption" class="muted" data-text="notes-help">Private to this device. Jot down suspicions, clues or anything you noticed.</p>
+        <textarea id="player-notes" maxlength="16000" rows="10" aria-describedby="notes-caption"></textarea>
+        <p id="notes-status" class="muted" aria-live="polite"></p>
+      </section>
+      <section class="panel" data-screen="profile" aria-labelledby="profile-heading" hidden>
+        <h2 id="profile-heading" data-text="profile">Profile</h2>
+        <div data-appearance-settings></div>
+        <div id="profile-preview"></div>
+        <details class="profile-editor">
+          <summary data-text="edit-bubble">Edit your player bubble</summary>
+          <form id="edit-profile" class="form-row">
+            <label><span data-text="emoji">Emoji</span> <select id="avatar-emoji"></select></label>
+            <label><span data-text="bubble-colour">Bubble colour</span> <input id="bubble-colour" type="color" value="#f2dce3"></label>
+            <label><span data-text="upload-photo">Upload a photo</span> <input id="avatar-photo" type="file" accept="image/*"></label>
+            <button id="save-profile" data-text="save-profile" type="submit">Save bubble · 保存</button>
+          </form>
+        </details>
+        <dl class="player-facts">
+          <div><dt data-text="name">Name</dt><dd id="player-name"></dd></div>
+          <div><dt data-text="team">Team</dt><dd id="player-team"></dd></div>
+          <div><dt data-text="role">Role</dt><dd id="player-role"></dd></div>
+          <div><dt data-text="teammates">Teammates</dt><dd id="player-teammates"></dd></div>
+        </dl>
+        <label><span data-text="request-team">Request a team</span> <select id="requested-team"></select></label>
+        <p class="muted team-help" data-text="team-help">Your host decides the final teams.</p>
+        <label id="nominate-label" hidden><span data-text="nominate">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
+        <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up Codenames.</p>
+      </section>
 
-      <a href="./index.html">← Online menu · 在线菜单</a>
+      
+
+      <a href="./index.html" data-text="online-menu">Online menu</a>
     </div>
   </main>
 </body>

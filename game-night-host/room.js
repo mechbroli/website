@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { child, get, getDatabase, onValue, ref, runTransaction, serverTimestamp, set } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import { child, get, getDatabase, onValue, ref, runTransaction, serverTimestamp, set, update } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyCiFmKjoubfKJTyzE2AAh3U7_bJ8kwgrM8",
@@ -12,7 +12,7 @@ const app = initializeApp({
 const auth = getAuth(app);
 const database = getDatabase(app);
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export const roomCodePattern = /^[A-HJ-NP-Z2-9]{8}$/;
+export const roomCodePattern = /^[A-Z0-9]{4,10}$/;
 let userPromise;
 
 function validateCode(code) {
@@ -38,26 +38,47 @@ export function watchConnection(callback) {
   return onValue(ref(database, ".info/connected"), (snapshot) => callback(snapshot.val() === true));
 }
 
-export async function createRoom(title) {
+export async function createRoom(title, mode = "regular", customCode = "") {
   const user = await connect();
-  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => alphabet[byte % alphabet.length]).join("");
+  const code = customCode.trim().toUpperCase() ||
+    Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => alphabet[byte % alphabet.length]).join("");
+  validateCode(code);
   const createdAt = Date.now();
+  const sessionId = crypto.randomUUID();
   const result = await runTransaction(roomRef(code), (current) => {
     if (current) return;
     return {
       host: user.uid,
       createdAt,
+      lastActiveAt: serverTimestamp(),
       scoreboard: {
-        title,
+        sessionId, title, mode,
         teams: {
           red: { name: "Red Team", score: 0, order: 1 },
           blue: { name: "Blue Team", score: 0, order: 2 }
         }
       }
     };
-  }, { applyLocally: false });
-  if (!result.committed) throw new Error("Couldn’t reserve that code. Try creating the room again.");
+  }, { applyLocally: false }).catch((error) => {
+    if (customCode && /permission.denied/i.test(String(error.code ?? error.message))) {
+      return get(child(roomRef(code), "scoreboard")).then((snapshot) => {
+        if (snapshot.exists()) throw new Error("That room code is already in use. · 此房间码已被使用。");
+        throw error;
+      });
+    }
+    throw error;
+  });
+  if (!result.committed) throw new Error("That room code is already in use. · 此房间码已被使用。");
   return code;
+}
+
+export async function endRoom(code) {
+  await connect();
+  validateCode(code);
+  return update(ref(database), {
+    [`gameNightRooms/${code}`]: null,
+    [`gameNightGuests/${code}`]: null
+  });
 }
 
 export function watchRoom(code, view, receive, reject) {
@@ -80,13 +101,17 @@ export async function joinRoom(code, nickname) {
   if (!name || name.length > 24) throw new Error("Enter a nickname with 1–24 characters. · 请输入昵称。");
   const room = roomRef(code);
   const user = await connect();
-  if (!(await get(child(room, "scoreboard"))).exists()) {
-    throw new Error("No room matches that code. · 找不到该房间。");
-  }
+  const scoreboard = (await get(child(room, "scoreboard"))).val();
+  if (!scoreboard) throw new Error("No room matches that code. · 找不到该房间。");
   const membership = child(guestsRef(code), user.uid);
+  const existing = (await get(membership)).val();
+  if (existing) return { uid: user.uid, name: guestName(existing), sessionId: scoreboard.sessionId };
+  if (scoreboard.mode === "mystery" && scoreboard.mystery) {
+    throw new Error("This mystery has already begun. · 推理之夜已经开始。");
+  }
   const result = await runTransaction(membership, (current) => current ?? { name, joinedAt: serverTimestamp() }, { applyLocally: false });
   if (!result.committed) throw new Error("Couldn’t join this room. · 无法加入房间。");
-  return { uid: user.uid, name: guestName(result.snapshot.val()) };
+  return { uid: user.uid, name: guestName(result.snapshot.val()), sessionId: scoreboard.sessionId };
 }
 
 export function guestName(guest) {
@@ -134,6 +159,11 @@ export async function changeRoom(code, transform) {
       reason = error;
       return;
     }
+    if (current.cleanupClaim) {
+      reason = "This session has expired.";
+      return;
+    }
+    current.lastActiveAt = serverTimestamp();
     return current;
   }, { applyLocally: false });
   if (!result.committed) throw new Error(reason);
@@ -173,4 +203,9 @@ export function watchRoomDetail(code, path, receive, reject) {
 export async function savePlayerData(code, kind, value) {
   const { uid } = await connect();
   return set(child(roomRef(code), `${kind}/${uid}`), value);
+}
+
+
+export async function nominateLeader(code, uid) {
+  return savePlayerData(code, "nominations", uid || null);
 }

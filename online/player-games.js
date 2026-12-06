@@ -1,6 +1,9 @@
 import { addItems, button, field, form, input, number, renderPublicGame,
   renderPublicMystery, select, wordGrid } from "../games/game-view.js";
 import { node } from "../games/profile.js";
+import { localText } from "../games/catalog.js";
+import { bilingual, preferences, roleText } from "./preferences.js";
+import { label } from "./experience.js";
 import { savePlayerData } from "../game-night-host/room.js";
 
 const byId = (id) => document.getElementById(id);
@@ -22,12 +25,13 @@ export function createPlayerGames(reportError) {
     }
     if (!session.scoreboard) return;
     const { round, mystery } = session.scoreboard;
-    const mysteryKey = JSON.stringify(mystery ?? null);
+    const language = preferences.language;
+    const mysteryKey = JSON.stringify([mystery ?? null, language]);
     if (mysteryKey !== mysteryDisplay) {
       mysteryDisplay = mysteryKey;
-      renderPublicMystery(publicMystery, mystery);
+      renderPublicMystery(publicMystery, mystery, language);
     }
-    const roundKey = JSON.stringify([round ?? null, session.gameCard, session.action, session.sending]);
+    const roundKey = JSON.stringify([round ?? null, session.gameCard, session.action, session.sending, language]);
     if (roundKey !== gameDisplay) {
       gameDisplay = roundKey;
       const ownAction = session.action?.id === round?.id && session.action?.tick === round?.tick;
@@ -36,11 +40,11 @@ export function createPlayerGames(reportError) {
         !ownAction && !session.sending;
       const privateBoard = round?.game === "codenames" && round.stage !== "complete" &&
         (session.gameCard?.id === round.id && session.gameCard.key || guessing);
-      renderPublicGame(publicGame, session.scoreboard, !privateBoard);
+      renderPublicGame(publicGame, session.scoreboard, !privateBoard, language);
       renderGameControls(session, round);
     }
     const mysteryControlKey = JSON.stringify([mystery?.id, mystery?.stage, mystery?.vote, round?.id,
-      session.mysteryCard, session.ballot, session.sendingBallot]);
+      session.mysteryCard, session.ballot, session.sendingBallot, language]);
     if (mysteryControlKey !== mysteryControls) {
       mysteryControls = mysteryControlKey;
       renderMysteryControls(session, mystery);
@@ -68,20 +72,28 @@ export function createPlayerGames(reportError) {
     privateGame.replaceChildren();
     privateGame.hidden = !round?.stage || !card;
     if (!round?.stage || !card) return;
-    privateGame.append(node("h2", card.role, "game-result"));
+    const lang = preferences.language;
+    privateGame.append(node("h2", roleText(card.role, lang), "game-result"));
     if (round.stage === "complete") return;
     if (card.prompt) {
       card.prompt.forEach((text) => privateGame.append(node("p", text, "private-prompt")));
     }
-    if (card.key) privateGame.append(wordGrid(round, card.key));
+    if (card.localizedPrompt) privateGame.append(node("p", localText(card.localizedPrompt, lang), "private-prompt"));
+    if (round.game === "translation") {
+      privateGame.append(node("p", round.source === "zh"
+        ? label("Give your clues in English. Keep the original phrase on your phone.", "请用英语给提示，原文仅在你的手机上显示。")
+        : label("Give your clues in Chinese. Keep the original phrase on your phone.", "请用中文给提示，原文仅在你的手机上显示。")));
+      return;
+    }
+    if (card.key) privateGame.append(wordGrid(round, card.key, null, lang));
     const locked = session.sending || (session.action?.id === round.id && session.action.tick === round.tick);
     const push = (action) => send(session, round, action);
-    const waiting = (text) => privateGame.append(node("p", text, "muted"));
+    const waiting = (text) => privateGame.append(node("p", bilingual(text, lang), "muted"));
     const addText = (label, action, max, submitLabel = "Send · 提交") => {
       const entry = input("", max);
-      privateGame.append(form(submitLabel, () => {
+      privateGame.append(form(bilingual(submitLabel, lang), () => {
         if (entry.value.trim()) push({ kind: action, text: entry.value.trim() });
-      }, field(label, entry)));
+      }, field(bilingual(label, lang), entry)));
     };
 
     if (round.game === "imposter") {
@@ -93,7 +105,7 @@ export function createPlayerGames(reportError) {
       } else {
         const options = Object.entries(round.players).filter(([id]) => id !== uid).map(([id, { name }]) => [id, name]);
         const pick = select(options);
-        privateGame.append(form("Lock vote · 锁定投票", () => push({ kind: "suspect", target: pick.value }), field("Your suspect · 嫌疑人", pick)));
+        privateGame.append(form(bilingual("Lock vote · 锁定投票", preferences.language), () => push({ kind: "suspect", target: pick.value }), field(bilingual("Your suspect · 嫌疑人", preferences.language), pick)));
       }
     }
     if (round.game === "codenames") {
@@ -103,12 +115,12 @@ export function createPlayerGames(reportError) {
         const text = input("", 30);
         text.pattern = "\\S+";
         const count = number(1, 1, round.left[round.turn]);
-        privateGame.append(form("Give clue · 提交提示", () => push({ kind: "clue", text: text.value.trim(), count: count.valueAsNumber }),
-          field("One word · 一个词", text), field("Number · 数字", count)));
+        privateGame.append(form(bilingual("Give clue · 提交提示", preferences.language), () => push({ kind: "clue", text: text.value.trim(), count: count.valueAsNumber }),
+          field(bilingual("One word · 一个词", preferences.language), text), field(bilingual("Number · 数字", preferences.language), count)));
       } else if (team && !leader && round.stage === "guessing" && !locked) {
         waiting(`Tap a word · ${round.guesses} guesses available`);
-        privateGame.append(wordGrid(round, null, (index) => push({ kind: "word", index })),
-          button("Pass · 结束猜词", () => push({ kind: "pass" })));
+        privateGame.append(wordGrid(round, null, (index) => push({ kind: "word", index }), lang),
+          button(bilingual("Pass · 结束猜词", preferences.language), () => push({ kind: "pass" })));
       } else {
         waiting(locked ? "Move sent · 行动已提交" : "Wait for your turn. · 等待你的回合。");
       }
@@ -127,20 +139,20 @@ export function createPlayerGames(reportError) {
         }
         const choice = select(choices);
         const amount = number(1, 1, 3);
-        const amountField = field("Tokens to steal · 抢几枚", amount);
+        const amountField = field(bilingual("Tokens to steal · 抢几枚", preferences.language), amount);
         amountField.hidden = true;
         choice.addEventListener("change", () => { amountField.hidden = !choice.value.startsWith("steal:"); });
-        privateGame.append(form("Lock choice · 锁定选择", () => {
+        privateGame.append(form(bilingual("Lock choice · 锁定选择", preferences.language), () => {
           if (choice.value === "defend") push({ kind: "defend" });
           else if (choice.value.startsWith("steal:")) push({ kind: "steal", target: choice.value.slice(6), count: amount.valueAsNumber });
           else push({ kind: "pot", index: Number(choice.value.slice(3)) });
-        }, field("Team choice · 队伍选择", choice), amountField));
+        }, field(bilingual("Team choice · 队伍选择", preferences.language), choice), amountField));
       }
     }
     if (round.game === "charades") {
       if (uid === round.actor && !locked) {
-        const correct = button("Correct · 答对", () => push({ kind: "correct" }));
-        const pass = button("Pass · 跳过", () => push({ kind: "pass" }), round.passed >= 2);
+        const correct = button(bilingual("Correct · 答对", preferences.language), () => push({ kind: "correct" }));
+        const pass = button(bilingual("Pass · 跳过", preferences.language), () => push({ kind: "pass" }), round.passed >= 2);
         correct.dataset.actingDeadline = pass.dataset.actingDeadline = round.deadline;
         privateGame.append(correct, pass);
       } else if (card.role === "Guesser" && !locked) {
@@ -156,7 +168,7 @@ export function createPlayerGames(reportError) {
         addText(round.mode === "recital" ? "Retell the monologue · 复述独白" : "Guess the original prompt · 猜原题", "guess", 500);
       } else if (!locked) {
         waiting({ actions: "Act it out silently for the next player.", sfx: "Make the sound once for the next player.", recital: "Whisper the monologue once to the next player." }[round.mode]);
-        privateGame.append(button("Passed it on · 已传给下一位", () => push({ kind: "pass" })));
+        privateGame.append(button(bilingual("Passed it on · 已传给下一位", preferences.language), () => push({ kind: "pass" })));
       }
     }
   }
@@ -184,15 +196,17 @@ export function createPlayerGames(reportError) {
     privateMystery.replaceChildren();
     privateMystery.hidden = !card || mystery.stage === "revealed";
     if (privateMystery.hidden) return;
-    privateMystery.append(node("h2", `Mystery role · ${card.role}`));
+    const lang = preferences.language;
+    const role = roleText(card.role, lang);
+    privateMystery.append(node("h2", label(`Mystery role · ${role}`, `推理身份 · ${role}`)));
     if (card.mission?.roundId === session.scoreboard.round?.id && card.mission) {
-      privateMystery.append(node("p", "Your secret task · 你的秘密任务", "muted"), node("p", card.mission.text, "private-prompt"));
+      privateMystery.append(node("p", label("Your secret task", "你的秘密任务"), "muted"), node("p", localText(card.mission.text, lang), "private-prompt"));
     }
     if (card.notes) {
       const details = node("details", undefined, "mystery-report");
       details.open = true;
-      details.append(node("summary", "Private detective notes · 侦探线索"));
-      addItems(details, Object.values(card.notes).sort((a, b) => a.number - b.number).map(({ number: order, types }) => `Game ${order} · ${types.join(", ")}`));
+      details.append(node("summary", label("Private detective notes", "侦探线索")));
+      addItems(details, Object.values(card.notes).sort((a, b) => a.number - b.number).map(({ number: order, types }) => `${label(`Game ${order}`, `第 ${order} 局`)} · ${types.map((type) => roleText(type, lang)).join(", ")}`));
       privateMystery.append(details);
     }
     if (mystery.stage !== "voting") return;
@@ -200,14 +214,14 @@ export function createPlayerGames(reportError) {
       privateMystery.append(node("p", session.sendingBallot ? "Submitting… · 提交中…" : "Your anonymous ballot is locked. · 已锁定匿名选票。"));
       return;
     }
-    const choices = [["", "Choose a suspect · 选择嫌疑人"], ...Object.entries(mystery.names).filter(([id]) => id !== session.uid)];
-    const picks = ["First · 第一", "Second · 第二", "Third · 第三"].map((label, index) => {
+    const choices = [["", label("Choose a suspect", "选择嫌疑人")], ...Object.entries(mystery.names).filter(([id]) => id !== session.uid)];
+    const picks = [label("First", "第一"), label("Second", "第二"), label("Third", "第三")].map((rank, index) => {
       const choice = select(choices);
       choice.required = true;
       const weight = mystery.vote === "ranked" ? 3 - index : 1;
-      return [field(`${label} · ${weight} pt`, choice), choice];
+      return [field(`${rank} · ${label(`${weight} pt`, `${weight} 分`)}`, choice), choice];
     });
-    privateMystery.append(form("Lock anonymous ballot · 提交匿名投票", () => castBallot(session, mystery, picks.map(([, choice]) => choice.value)),
+    privateMystery.append(form(bilingual("Lock anonymous ballot · 提交匿名投票", preferences.language), () => castBallot(session, mystery, picks.map(([, choice]) => choice.value)),
       ...picks.map(([label]) => label)));
   }
 

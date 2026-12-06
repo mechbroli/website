@@ -185,3 +185,66 @@ body[data-view="host"] main { padding-top: clamp(.9rem, 2vw, 1.8rem); }
 body[data-view="host"] header h1 { font-size: clamp(2.25rem, 5vw, 3.75rem); }
 body[data-view="host"] #leaderboard .score-card { padding: .55rem .75rem; }
 body[data-view="host"] #leaderboard .score-value { font-size: clamp(1.8rem, 4vw, 3.1rem); }
+
+.join-banner { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding:clamp(1.1rem,4vw,2rem); border-radius:1rem; background:#241a24; color:#fff7ee; margin-bottom:.9rem; }
+.join-banner p { margin:0 0 .25rem; }
+#lobby-status { color:#e7b8a6; font-weight:700; }
+#join-banner-label { font-size:.88rem; }
+#room-code { display:block; margin:0; color:inherit; font:700 clamp(2.25rem,9vw,6.5rem)/1.05 ui-monospace, monospace; letter-spacing:.07em; overflow-wrap:anywhere; }
+#copy-invite { border-color:#e7b8a6; background:#e7b8a6; color:#241a24; }
+.mode-picker { border:0; margin:1rem 0; padding:0; display:flex; flex-wrap:wrap; gap:.7rem; }
+.mode-picker legend { margin-bottom:.5rem; }
+.mode-card { display:grid; grid-template-columns:auto 1fr; gap:.35rem .65rem; cursor:pointer; border:1px solid var(--line); border-radius:.65rem; padding:.77rem; }
+.mode-card:has(:checked) { border-color:var(--accent); background:#fae9e8; }
+.mode-card strong { font-size:1.05rem; color:#261a20; }
+.mode-card span { grid-column:2; }
+.mode-card input[type="radio"] { min-height:0; width:1.1rem; margin:0; accent-color:var(--accent); }
+.bilingual-fields { display:flex; flex-wrap:wrap; align-items:end; gap:.6rem; width:100%; min-width:0; border:1px solid var(--line); border-radius:.5rem; margin:.4rem 0; padding:.55rem; }
+textarea { display:block; width:100%; min-width:0; background:#fff; color:#261a20; border:1px solid #a79896; border-radius:.4rem; padding:.55rem; font:inherit; resize:vertical; }
+.bilingual-fields textarea { min-height:5.5rem; }
+.lineup-list { padding-left:1.45rem; }
+.lineup-list li { margin:.35rem 0; border-radius:.4rem; }
+.lineup-list li[data-current] { color:var(--accent); font-weight:700; }
+.lineup-list li button { min-height:2rem; margin-left:.4rem; padding:.28rem .48rem; }
+#lineup-controls:not(:empty) { margin:.75rem 0 1.2rem; }
+.next-game { font-weight:700; }
+.local-board { display:block; width:100%; min-height:38rem; margin-top:1rem; border:1px solid var(--line); border-radius:.65rem; }
+#public-mystery[data-briefing] { background:#0c0e12; color:#fff; border-color:#262932; }
+.evidence-list li { white-space:pre-wrap; }
+
+.online-page[data-appearance] { background:var(--theme-bg); color:var(--theme-bg-ink); min-height:100dvh; }
+.online-page .panel, .online-page .private-card { background:var(--theme-card); color:var(--theme-ink); border-color:color-mix(in srgb, var(--theme-ink) 25%, var(--theme-card)); }
+.online-page h1, .online-page a { color:var(--theme-bg-ink); }
+.online-page :is(.panel,.private-card) :is(h1,a,.game-result,.private-prompt,.mystery-report summary,.profile-editor summary,.entry-card strong,#private-role) { color:var(--theme-link); }
+.online-page :is(.panel,.private-card) :is(.muted,label,dt,#joined-code,.entry-card > span,.team-help) { color:var(--theme-ink); }
+.online-page :is(button,.button) { border-color:var(--theme-accent); background:var(--theme-accent); color:var(--theme-accent-ink); }
+.online-page :is(button.secondary,.button.secondary) { color:var(--theme-link); background:transparent; border-color:var(--theme-link); }
+.online-page :is(input,select,textarea) { background:var(--theme-card); color:var(--theme-ink); border-color:color-mix(in srgb, var(--theme-ink) 50%, var(--theme-card)); }
+.online-page #joined-scores .score-card { background:var(--theme-card); border-color:color-mix(in srgb,var(--theme-ink) 30%,var(--theme-card)); color:var(--theme-ink); }
+.online-page #joined-scores .score-card[data-own-team] { border-color:var(--theme-link); box-shadow:inset 0 0 0 1px var(--theme-link); }
+.online-page .word-tile { border-color:color-mix(in srgb,var(--theme-ink) 30%,var(--theme-card)); }
+.online-page .word-tile:not([data-word-role]) { background:var(--theme-card); color:var(--theme-ink); }
+.online-page :is(#join-status,#player-status)[data-error] { background:var(--theme-card); color:var(--theme-ink); border-left:.25rem solid #e4525d; padding-inline:.6rem; }
+.online-page #ended-room { margin:1rem 0; }
+.online-page #ended-room #notes-panel { margin-top:1rem; }
+.online-page #entry-preferences { margin-top:.8rem; }
+.appearance-choices, .custom-colours { display:flex; flex-wrap:wrap; gap:.55rem; margin-top:.65rem; }
+.custom-colours label { flex:1 1 5rem; }
+.custom-colours input[type="color"] { padding:.19rem; }
+.player-nav { display:flex; flex-wrap:wrap; gap:.35rem; margin:.8rem 0; }
+.online-page .player-nav button { color:var(--theme-ink); border-color:color-mix(in srgb, var(--theme-ink) 33%, var(--theme-card)); background:var(--theme-card); flex:1 1 auto; }
+.online-page .player-nav button[aria-current="page"] { color:var(--theme-accent-ink); border-color:var(--theme-accent); background:var(--theme-accent); }
+[data-screen] > .panel { margin-bottom:.65rem; }
+[data-screen="profile"] #nominate-label { margin-top:.8rem; }
+#notes-label, .room-phase { font-weight:750; }
+.room-phase { margin:.15rem 0 .5rem; color:var(--theme-link); }
+#player-notes { min-height:10rem; }
+.mystery-briefing { min-height:100dvh; margin-inline:calc((100vw - 100%) / -2); margin-top:-1.2rem; background:#0c0e12; color:#fff; padding:clamp(2rem,10vh,7rem) max(1.25rem,calc((100vw - 38rem)/2)); }
+body[data-mystery-briefing] { background:#0c0e12; }
+.briefing-inner { max-width:39rem; margin:auto; }
+.mystery-briefing .briefing-label { color:var(--briefing-accent,#e1c68e); font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.online-page .mystery-briefing h1 { color:#fff; font-size:clamp(2.25rem,8vw,4.5rem); overflow-wrap:anywhere; }
+.mystery-briefing .briefing-story { font:400 clamp(1.05rem,3vw,1.32rem)/1.65 Georgia,serif; white-space:pre-wrap; overflow-wrap:anywhere; margin:1.65rem 0; }
+.mystery-briefing #briefing-role { margin:1.2rem 0; padding:1.1rem; border:1px solid var(--briefing-accent,#e1c68e); border-radius:.75rem; }
+.mystery-briefing #briefing-role h2 { color:var(--briefing-accent,#e1c68e); }
+.online-page .mystery-briefing button { border-color:var(--briefing-accent,#e1c68e); background:var(--briefing-accent,#e1c68e); color:#0c0e12; }

@@ -1,14 +1,9 @@
 import { decks } from "./decks.js";
 import { shufflePlayers } from "./imposter.js";
-import { attachMissions, resolveMissions } from "./mystery.js";
+import { attachMissions, resolveMissions, upcomingGame } from "./mystery.js";
+import { catalog, gameName, interactiveGames, localText, translationDecks } from "./catalog.js";
 
-export const games = {
-  imposter: "Imposter · 谁是内鬼",
-  crops: "Crops · 抢收作物",
-  codenames: "Codenames · 代号",
-  charades: "Charades · 你比我猜",
-  whispers: "Chinese Whispers · 传声筒"
-};
+export const games = Object.fromEntries(Object.keys(catalog).map((id) => [id, gameName(id)]));
 
 export const charadeDecks = {
   actions: "Actions · 动作", any: "Mixed · 混合", sayings: "English sayings · 英语俗语",
@@ -33,6 +28,10 @@ export function prepareGame(game, options) {
       words: shufflePlayers(decks.codeWords),
       roles: shufflePlayers([...Array(5).fill("red"), ...Array(5).fill("blue"), start, ...Array(4).fill("neutral"), "loss"])
     };
+  }
+  if (game === "translation") {
+    return Object.fromEntries(Object.entries(translationDecks).map(([language, topics]) =>
+      [language, shufflePlayers(options.topic === "all" ? Object.values(topics).flat() : topics[options.topic] ?? [])]));
   }
   if (game === "crops") return { pots: Array.from({ length: 6 }, () => shufflePlayers(pool)) };
   if (game === "charades") {
@@ -172,11 +171,77 @@ function completeRound(round, winner) {
   if (winner) round.winner = winner;
 }
 
+function startTableGame(room, round, secret, options) {
+  round.kind = "table";
+  round.stage = "playing";
+  if (localText(options.shared)) round.shared = options.shared;
+  const recipient = options.recipient;
+  if (recipient && Object.hasOwn(round.players, recipient) && localText(options.privatePrompt)) {
+    room.gameCards[recipient] = { id: round.id, role: "Performer", localizedPrompt: options.privatePrompt };
+    round.recipientName = round.players[recipient].name;
+  }
+}
+
+function startTranslation(room, round, secret, options, seed, now) {
+  if (!Object.hasOwn(round.players, options.lead)) return "Choose a joined clue-giver.";
+  if (!room.scoreboard.teams?.[options.team]) return "Choose the playing team.";
+  if (options.mode === "versus" && (options.otherTeam === options.team || !room.scoreboard.teams[options.otherTeam])) {
+    return "Choose two different teams for Head-to-head.";
+  }
+  Object.assign(round, { stage: "playing", lead: options.lead, mode: options.mode, passed: 0, cardNumber: 0,
+    teams: { first: options.team }, points: { first: 0 } });
+  if (options.mode === "timed") round.deadline = now + 60000;
+  else {
+    round.teams.second = options.otherTeam;
+    round.points.second = 0;
+  }
+  secret.direction = options.direction;
+  secret.decks = seed;
+  drawTranslation(room, round, secret);
+}
+
+function drawTranslation(room, round, secret) {
+  let source = secret.direction === "alternate" ? (round.cardNumber % 2 ? "en" : "zh") : secret.direction;
+  const other = source === "zh" ? "en" : "zh";
+  const used = new Set(room.deckHistory?.translation ?? []);
+  let prompt = secret.decks[source]?.find((text) => !used.has(text));
+  if (!prompt && secret.direction === "alternate") {
+    source = other;
+    prompt = secret.decks[source]?.find((text) => !used.has(text));
+  }
+  if (!prompt) {
+    if (round.cardNumber) {
+      completeRound(round);
+      return;
+    }
+    used.clear();
+    prompt = secret.decks[source]?.[0];
+  }
+  room.deckHistory ??= {};
+  room.deckHistory.translation = [...used, prompt];
+  round.cardNumber += 1;
+  round.source = source;
+  room.gameCards[round.lead] = { id: round.id, role: "Clue-giver", prompt: [prompt] };
+}
+
+export function suggestedLeader(room, teamId) {
+  const members = Object.entries(room.roster ?? {}).filter(([, player]) => player.online && player.teamId === teamId);
+  if (!members.length) return "";
+  const tally = new Map(members.map(([uid]) => [uid, 0]));
+  for (const [uid] of members) {
+    const nominee = room.nominations?.[uid];
+    if (tally.has(nominee)) tally.set(nominee, tally.get(nominee) + 1);
+  }
+  return members.sort(([a, one], [b, two]) => tally.get(b) - tally.get(a) || (one.seat ?? 0) - (two.seat ?? 0))[0][0];
+}
+
 export function startGame(room, { id, game, options, seed, now, evidence, taskOrder }) {
   if (room.scoreboard.round) return "Close the current game first.";
-  if (!games[game]) return "Choose a game.";
+  if (!Object.hasOwn(games, game)) return "Choose a game.";
+  const mystery = room.scoreboard.mystery;
+  if (mystery?.lineup && mystery.stage === "playing" && upcomingGame(mystery) !== game) return "Start the next game from the mystery lineup.";
   const players = activePlayers(room);
-  if (Object.keys(players).length < 2) return "Wait for at least two players to join and be assigned.";
+  if (interactiveGames.has(game) && Object.keys(players).length < 2) return "Wait for at least two players to join and be assigned.";
   const round = { id, game, tick: 0, players };
   const secret = {};
   room.gameCards = {};
@@ -185,7 +250,10 @@ export function startGame(room, { id, game, options, seed, now, evidence, taskOr
     case "imposter": error = startImposter(room, round, secret, options); break;
     case "codenames": error = startCodenames(room, round, secret, options, seed); break;
     case "crops": error = startCrops(room, round, secret, seed); break;
-    default: error = startActing(room, round, secret, options, seed, now);
+    case "translation": error = startTranslation(room, round, secret, options, seed, now); break;
+    case "charades":
+    case "whispers": error = startActing(room, round, secret, options, seed, now); break;
+    default: startTableGame(room, round, secret, options);
   }
   if (error) return error;
   const missionError = attachMissions(room, id, evidence, taskOrder);
@@ -370,6 +438,31 @@ export function advanceCrops(room) {
 export function controlGame(room, id, action, value, now) {
   const round = room.scoreboard.round;
   if (round?.id !== id) return "The game has changed.";
+  if (round.kind === "table" && action === "share") {
+    if (localText(value)) round.shared = value;
+    else delete round.shared;
+    return;
+  }
+  if (round.kind === "table" && action === "sendTablePrompt") {
+    if (!Object.hasOwn(round.players ?? {}, value.recipient) || !localText(value.prompt)) return "Choose a player and enter a private prompt.";
+    room.gameCards ??= {};
+    room.gameCards[value.recipient] = { id: round.id, role: "Performer", localizedPrompt: value.prompt };
+    round.recipientName = round.players[value.recipient].name;
+    return;
+  }
+  if (round.game === "translation" && round.stage === "playing") {
+    if (action === "finishTranslation") completeRound(round);
+    else if (round.deadline && now > round.deadline) return "Time is up.";
+    else if (action === "translationPoint" && Object.hasOwn(round.points, value)) {
+      round.points[value] += 1;
+      drawTranslation(room, round, room.roundSecret);
+    } else if (action === "translationPass" && (!round.deadline || round.passed < 2)) {
+      round.passed += 1;
+      drawTranslation(room, round, room.roundSecret);
+    } else return "That move isn’t available.";
+    round.tick += 1;
+    return;
+  }
   if (action === "resolveCrops") return resolveCrops(room);
   if (action === "advanceCrops") return advanceCrops(room);
   if (action === "skipCode" && round.game === "codenames" && ["clue", "guessing"].includes(round.stage)) {
@@ -411,7 +504,15 @@ export function closeGame(room, id, successful, recordPoints) {
       if (error) return error;
     }
   }
-  resolveMissions(room, id, successful, games[round.game]);
+  if (round.game === "translation") {
+    for (const [side, points] of Object.entries(round.points)) {
+      if (points) {
+        const error = recordPoints(room, { id: id + "-" + side, teamId: round.teams[side], amount: points, reason: "Lost in Translation" });
+        if (error) return error;
+      }
+    }
+  }
+  resolveMissions(room, id, successful, games[round.game], round.game);
   delete room.scoreboard.round;
   delete room.roundSecret;
   delete room.gameCards;

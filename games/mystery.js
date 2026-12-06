@@ -1,3 +1,4 @@
+import { catalog, localText } from "./catalog.js";
 import { shufflePlayers } from "./imposter.js";
 
 const tasks = [
@@ -18,13 +19,47 @@ const tasks = [
   ["Interaction", "Get someone to ask you what you mean."]
 ];
 
+const taskChinese = [
+  "在一句话里说两次「请」或 please。", "在同一次对话中说三次「大概」。", "大声唱歌五秒钟。",
+  "在两句不同的话里用「严格来说」。", "在两次不同的对话中重复同一句短语。",
+  "在游戏中换两次座位。", "竖起大拇指三次。", "把双手放在头上三秒钟。", "站起来再坐下，两次。", "双臂交叉保持十秒。",
+  "向另一位玩家道歉。", "让另一位玩家和你击掌。", "让另一位玩家重复你刚说的词。",
+  "问两位不同的玩家有什么看法。", "让别人问你是什么意思。"
+];
+
+export function upcomingGame(mystery) {
+  return mystery?.lineup?.[mystery.nextGame ?? 0];
+}
+
+export function updateLineup(room, lineup) {
+  if (room.scoreboard.mode !== "mystery" || room.scoreboard.mystery) return "Edit the lineup before starting the mystery.";
+  if (lineup.length > 30 || lineup.some((id) => !Object.hasOwn(catalog, id))) return "Choose up to 30 games from the game list.";
+  room.lineupDraft = lineup;
+}
+
+export function beginMysteryGames(room) {
+  if (room.scoreboard.mystery?.stage !== "briefing") return "The briefing is already closed.";
+  room.scoreboard.mystery.stage = "playing";
+}
+
+export function skipMysteryGame(room, index) {
+  const mystery = room.scoreboard.mystery;
+  if (room.scoreboard.round || mystery?.stage !== "playing" || mystery.nextGame !== index || !upcomingGame(mystery)) {
+    return "The lineup has already moved on.";
+  }
+  mystery.nextGame += 1;
+}
+
 export function startMystery(room, { id, story, count, clues, vote, detective, shuffled }) {
   if (room.scoreboard.round) return "Finish the current game before starting the mystery.";
-  if (["playing", "voting"].includes(room.scoreboard.mystery?.stage)) return "The mystery is already running.";
+  if (room.scoreboard.mode === "regular") return "Create a Mystery Night room to use the mystery.";
+  if (["briefing", "playing", "voting"].includes(room.scoreboard.mystery?.stage)) return "The mystery is already running.";
   const eligible = Object.keys(room.roster ?? {}).filter((uid) => room.roster[uid].online);
   const players = shuffled.filter((uid) => eligible.includes(uid));
   if (players.length < 4) return "The mystery needs at least four joined players.";
-  if (!story) return "Enter a short story for this mystery.";
+  if (!localText(story)) return "Enter a short story for this mystery.";
+  const lineup = room.lineupDraft ?? [];
+  if (room.scoreboard.mode === "mystery" && !lineup.length) return "Add at least one game to the lineup.";
   if (!Number.isInteger(count) || count < 2 || count > players.length - 2) {
     return "Choose at least two imposters and leave room for a detective and a civilian.";
   }
@@ -36,7 +71,12 @@ export function startMystery(room, { id, story, count, clues, vote, detective, s
     id,
     role: uid === assignedDetective ? "Detective" : imposters.includes(uid) ? "Imposter" : "Civilian"
   }]));
-  room.scoreboard.mystery = { id, story, clues, vote, stage: "playing", names };
+  room.scoreboard.mystery = { id, story, clues, vote, stage: "briefing", names };
+  if (lineup.length) {
+    room.scoreboard.mystery.lineup = lineup;
+    room.scoreboard.mystery.nextGame = 0;
+  }
+  delete room.lineupDraft;
   delete room.ballots;
 }
 
@@ -47,10 +87,12 @@ export function shuffledTasks() {
 
 export function attachMissions(room, id, evidence, taskOrder) {
   const mystery = room.scoreboard.mystery;
+  if (room.scoreboard.mode === "mystery" && !mystery) return "Start the mystery briefing first.";
+  if (mystery?.stage === "briefing") return "Open the game lineup after the briefing.";
   if (mystery?.stage === "voting") return "Finish the final vote before starting another game.";
   if (mystery?.stage !== "playing") return;
-  const availableClues = [evidence.first, evidence.second].filter(Boolean);
-  if (availableClues.length !== 2 || (mystery.clues === "guaranteed" && !evidence.main)) {
+  const availableClues = [evidence.first, evidence.second].filter((clue) => localText(clue));
+  if (availableClues.length !== 2 || (mystery.clues === "guaranteed" && !localText(evidence.main))) {
     return mystery.clues === "guaranteed" ? "Enter one guaranteed clue and two removable clues." : "Enter two removable clues.";
   }
   const secret = room.mysterySecret;
@@ -65,7 +107,7 @@ export function attachMissions(room, id, evidence, taskOrder) {
     const [type, text] = tasks[index];
     assigned.add(index);
     secret.lastTasks[uid] = index;
-    room.mysteryCards[uid].mission = { roundId: id, text };
+    room.mysteryCards[uid].mission = { roundId: id, text: { en: text, zh: taskChinese[index] } };
     return [uid, { index, type, text }];
   }));
   const seen = new Set([...used, ...assigned]);
@@ -74,7 +116,7 @@ export function attachMissions(room, id, evidence, taskOrder) {
   if (mystery.clues === "guaranteed") secret.pending.main = evidence.main;
 }
 
-export function resolveMissions(room, id, successful, game) {
+export function resolveMissions(room, id, successful, game, gameId) {
   const secret = room.mysterySecret;
   const pending = secret?.pending;
   if (pending?.id !== id) return;
@@ -82,21 +124,23 @@ export function resolveMissions(room, id, successful, game) {
   const clues = [pending.main, ...pending.availableClues.slice(0, Math.max(0, pending.availableClues.length - types.length))].filter(Boolean);
   const mystery = room.scoreboard.mystery;
   mystery.reports ??= {};
-  const report = { game, success: types.length, number: Object.keys(mystery.reports).length + 1 };
+  const report = { game, gameId, success: types.length, number: Object.keys(mystery.reports).length + 1 };
   if (clues.length) report.clues = clues;
   mystery.reports[id] = report;
   if (types.length) {
     const card = room.mysteryCards[secret.detective];
     card.notes ??= {};
-    card.notes[id] = { number: report.number, game, types };
+    card.notes[id] = { number: report.number, game, gameId, types };
   }
   for (const uid of secret.imposters) delete room.mysteryCards[uid].mission;
   delete secret.pending;
+  if (upcomingGame(mystery) === gameId) mystery.nextGame += 1;
 }
 
 export function openMysteryVote(room) {
   if (room.scoreboard.round) return "Close the game and record its mission results first.";
   if (room.scoreboard.mystery?.stage !== "playing") return "This mystery isn’t accepting votes yet.";
+  if (upcomingGame(room.scoreboard.mystery)) return "Finish or skip the remaining games in the lineup." ;
   room.scoreboard.mystery.stage = "voting";
 }
 
