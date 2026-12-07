@@ -115,7 +115,15 @@ function renderLeaderboard(scoreboard) {
   const lobby = !scoreboard.mystery && !scoreboard.round;
   byId("join-banner").hidden = !lobby;
   byId("lobby-status").textContent = mystery ? "Mystery lobby · 推理大厅" : "Game Night lobby · 游戏大厅";
-  byId("room-code").textContent = roomCode;
+  const codeTarget = byId("room-code");
+  if (codeTarget.dataset.code !== roomCode) {
+    codeTarget.dataset.code = roomCode;
+    codeTarget.replaceChildren(element("span", roomCode, "visually-hidden"), ...[...roomCode].map((character) => {
+      const tile = element("span", character, "code-tile");
+      tile.setAttribute("aria-hidden", "true");
+      return tile;
+    }));
+  }
   byId("room-phase").textContent = scoreboard.mystery?.stage === "briefing" ? "Mystery briefing · 故事与身份"
     : mystery ? "Mystery Night · 推理之夜" : "Regular Game Night · 普通游戏夜";
   document.body.dataset.phase = scoreboard.mystery?.stage ?? (lobby ? "lobby" : "playing");

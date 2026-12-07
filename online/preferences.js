@@ -1,6 +1,7 @@
 import { node } from "../games/profile.js";
 
 export const palettes = {
+  redgold: ["Red & Gold", "红金", "#a8131e", "#fbf3e2", "#e3b04b"],
   classic: ["Classic", "经典", "#f6efe5", "#fffaf3", "#8a233b"],
   midnight: ["Midnight", "午夜", "#11182a", "#19243a", "#9bc5ff"],
   jade: ["Jade Garden", "翡翠庭院", "#eaf4ec", "#fbfef8", "#276453"],
@@ -14,7 +15,8 @@ export const palettes = {
 
 const key = "game-night:appearance";
 const hex = /^#[0-9a-f]{6}$/i;
-const defaults = { language: "en", palette: "classic", custom: palettes.classic.slice(2) };
+const defaults = { language: "en", palette: "redgold", custom: palettes.redgold.slice(2) };
+const forgeFinishes = ["brass", "gunmetal", "bronze", "chrome", "white"];
 
 export function savedValue(storageKey) {
   try { return localStorage.getItem(storageKey); } catch { return null; }
@@ -31,7 +33,7 @@ function loadPreferences() {
     const custom = Array.isArray(saved.custom) && saved.custom.length === 3 && saved.custom.every((value) => hex.test(value));
     return {
       language: saved.language === "zh" ? "zh" : "en",
-      palette: saved.palette === "custom" || Object.hasOwn(palettes, saved.palette) ? saved.palette : "classic",
+      palette: saved.palette === "custom" || Object.hasOwn(palettes, saved.palette) ? saved.palette : "redgold",
       custom: custom ? saved.custom : [...defaults.custom]
     };
   } catch { return { ...defaults }; }
@@ -74,13 +76,14 @@ function applyPalette() {
   const [surface, panel, accent] = preferences.palette === "custom" ? preferences.custom : palettes[preferences.palette].slice(2);
   const panelInk = readableOn(panel);
   const accentText = contrast(luminance(accent), luminance(panel)) >= 4.5 ? accent : panelInk;
-  const introAccent = contrast(luminance(accent), luminance("#0c0e12")) >= 4.5 ? accent : "#e1c68e";
+  const introAccent = contrast(luminance(accent), luminance("#3b0a0e")) >= 4.5 ? accent : "#e3b04b";
   for (const [property, value] of Object.entries({
     "--theme-bg": surface, "--theme-bg-ink": readableOn(surface), "--theme-card": panel,
     "--theme-ink": panelInk, "--theme-accent": accent, "--theme-accent-ink": readableOn(accent),
     "--theme-link": accentText, "--briefing-accent": introAccent
   })) document.body.style.setProperty(property, value);
   document.body.dataset.appearance = "";
+  document.body.dataset.palette = preferences.palette;
   document.documentElement.lang = preferences.language === "zh" ? "zh-Hans" : "en";
 }
 
@@ -103,24 +106,40 @@ export function appearanceControls(onChange) {
         save();
         container.querySelector("select").focus();
       });
-      const preset = node("select");
-      const forge = node("optgroup");
-      forge.label = "Forge Hardware Finishes";
-      for (const [id, [en, zh]] of Object.entries(palettes)) {
-        const option = node("option", label(en, zh));
-        option.value = id;
-        (["brass", "gunmetal", "bronze", "chrome", "white"].includes(id) ? forge : preset).append(option);
-      }
-      preset.append(forge);
-      const custom = node("option", label("Custom colours", "自定义颜色"));
-      custom.value = "custom";
-      preset.append(custom);
-      preset.value = preferences.palette;
-      preset.addEventListener("change", () => {
-        preferences.palette = preset.value;
-        save();
-        container.querySelectorAll("select")[1].focus();
-      });
+      const preset = node("fieldset", undefined, "palette-picker");
+      preset.append(node("legend", label("Colour scheme", "配色")));
+      const swatch = (id, title, colours) => {
+        const option = node("label", undefined, "palette-swatch");
+        const input = node("input");
+        input.type = "radio";
+        input.name = `palette-${containers.indexOf(container)}`;
+        input.value = id;
+        input.checked = preferences.palette === id;
+        input.addEventListener("change", () => {
+          preferences.palette = id;
+          save();
+          container.querySelector(`input[value="${id}"]`)?.focus();
+        });
+        const preview = node("span", undefined, "palette-preview");
+        preview.setAttribute("aria-hidden", "true");
+        preview.style.setProperty("--swatch-bg", colours[0]);
+        preview.style.setProperty("--swatch-card", colours[1]);
+        preview.style.setProperty("--swatch-accent", colours[2]);
+        if (id === "custom") option.dataset.custom = "";
+        option.append(input, preview, node("span", title, "palette-name"));
+        return option;
+      };
+      const group = (title, ids) => {
+        const list = node("div", undefined, "palette-grid");
+        for (const id of ids) list.append(swatch(id, label(...palettes[id].slice(0, 2)), palettes[id].slice(2)));
+        if (title) preset.append(node("p", title, "palette-group"));
+        preset.append(list);
+      };
+      group("", Object.keys(palettes).filter((id) => !forgeFinishes.includes(id)));
+      group("Forge Hardware Finishes", forgeFinishes);
+      const customGrid = node("div", undefined, "palette-grid");
+      customGrid.append(swatch("custom", label("Custom colours", "自定义颜色"), preferences.custom));
+      preset.append(customGrid);
       const pair = (title, control) => {
         const row = node("label", title);
         control.setAttribute("aria-label", title);
@@ -128,7 +147,7 @@ export function appearanceControls(onChange) {
         return row;
       };
       const choices = node("div", undefined, "appearance-choices");
-      choices.append(pair(label("Language", "语言"), language), pair(label("Colour scheme", "配色"), preset));
+      choices.append(pair(label("Language", "语言"), language));
       const colourFields = node("div", undefined, "custom-colours");
       colourFields.hidden = preferences.palette !== "custom";
       [[label("Background", "背景"), 0], [label("Cards", "卡片"), 1], [label("Accent", "强调色"), 2]].forEach(([title, index]) => {
@@ -138,6 +157,9 @@ export function appearanceControls(onChange) {
         colour.addEventListener("input", () => {
           preferences.custom[index] = colour.value;
           applyPalette();
+          for (const preview of document.querySelectorAll(".palette-swatch[data-custom] .palette-preview")) {
+            preview.style.setProperty(["--swatch-bg", "--swatch-card", "--swatch-accent"][index], colour.value);
+          }
         });
         colour.addEventListener("change", () => {
           preferences.custom[index] = colour.value;
@@ -149,7 +171,7 @@ export function appearanceControls(onChange) {
         });
         colourFields.append(pair(title, colour));
       });
-      container.replaceChildren(choices, colourFields);
+      container.replaceChildren(choices, preset, colourFields);
     }
   }
 

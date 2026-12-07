@@ -5,20 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Game Night | 家庭游戏夜</title>
+<meta name="theme-color" content="#a8131e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Sans+SC:wght@400;700&family=Noto+Serif+SC:wght@400;700;900&display=swap">
 <style>
 :root {
   color-scheme: light;
-  --paper: #f5efe6;
-  --white: #fffdf8;
-  --ink: #261919;
-  --muted: #6d5a55;
-  --red: #951f32;
-  --wine: #761425;
-  --tint: #f8e5e4;
-  --line: #dfd2c7;
-  --shadow: 0 15px 45px #5134290c;
-  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-  --serif: Georgia, "Times New Roman", "Songti SC", "SimSun", serif;
+  --paper: #f4e6cb;
+  --white: #fffbf2;
+  --ink: #3b0a0e;
+  --muted: #6a4a44;
+  --red: #a8131e;
+  --wine: #7e0e17;
+  --tint: #f6e3c2;
+  --line: #e2cca6;
+  --gold: #e3b04b;
+  --ivory: #fbf3e2;
+  --edge: #b8862e;
+  --shadow: 0 8px 0 #e2cca6;
+  --sans: "Atkinson Hyperlegible", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --serif: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.53 var(--sans); }
@@ -204,6 +211,103 @@ h1 { font: 700 clamp(29px, 4.2vw, 58px)/1.03 var(--serif); letter-spacing: -.042
 }
 body.hosted-game .masthead, body.hosted-game #sidebar { display: none !important; }
 body.hosted-game .layout { display: block; margin-top: 0; }
+
+/* ===== Red & Gold redesign (Dec 2026). Overrides the original rules above. ===== */
+body { font-size: 17px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.masthead, .doors, .picker { --ring: var(--gold); }
+:is(.masthead, .doors, .picker) :is(button, input, a, select):focus-visible { outline-color: var(--gold); }
+.masthead { border-bottom: 0; background: var(--red); color: var(--ivory); }
+.mast-inner { min-height: 76px; }
+.brand-mark { background: var(--ivory); color: var(--red); box-shadow: 0 4px 0 var(--edge); font-weight: 900; }
+.brand-name { font-weight: 900; letter-spacing: -.01em; }
+.brand-zh { color: #f6d9b0; letter-spacing: .04em; }
+.lang { border: 0; background: var(--wine); border-radius: 999px; padding: 4px; }
+.lang button { color: var(--ivory); border-radius: 999px; min-height: 38px; padding: 5px 12px; font-size: 14px; }
+.lang button[aria-pressed="true"] { background: var(--gold); color: var(--ink); box-shadow: none; }
+.pinyin-toggle { min-height: 40px; border: 2px solid #c24a52; border-radius: 999px; background: transparent; color: var(--ivory); font-size: 14px; }
+.pinyin-toggle[aria-pressed="true"] { background: transparent; color: var(--gold); border-color: var(--gold); }
+.online-entry { min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--gold); color: var(--ink); }
+.online-entry:hover { background: #f0c66a; }
+
+.doors { background: var(--red); color: var(--ivory); }
+.doors-inner { max-width: 1420px; margin: 0 auto; padding: 18px clamp(18px, 4vw, 60px) 44px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px 48px; }
+.doors-title { flex: 1 1 320px; }
+.doors-title h2 { color: var(--gold); font: 900 clamp(64px, 10vw, 136px)/.92 var(--serif); letter-spacing: -.02em; }
+.doors-title p { margin-top: 12px; max-width: 30ch; font-size: clamp(18px, 2vw, 21px); line-height: 1.45; }
+.door-list { flex: 1 1 560px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 18px; }
+.door { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 12px; background: var(--ivory); color: var(--ink); text-decoration: none; box-shadow: 0 7px 0 var(--edge); transition: transform .12s; }
+a.door:hover { transform: translateY(-3px); }
+a.door:active { transform: translateY(4px); box-shadow: 0 3px 0 var(--edge); }
+.door-mark { align-self: flex-start; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; background: var(--red); color: var(--ivory); font: 900 22px/1 var(--serif); }
+.door strong { color: var(--red); font: 900 23px/1.15 var(--serif); }
+.door span:not(.door-mark) { font-size: 15px; line-height: 1.4; }
+.door small { color: var(--muted); font-size: 14px; }
+.door-join { background: var(--ink); color: var(--ivory); box-shadow: 0 7px 0 #1e0507; }
+.door-join .door-mark { background: var(--gold); color: var(--ink); }
+.door-join label { color: var(--gold); font: 900 23px/1.15 var(--serif); }
+.door-join input { min-height: 48px; padding: 0 14px; border: 2px solid var(--gold); border-radius: 8px; background: var(--ivory); color: var(--ink); font-size: 20px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.door-join button { min-height: 48px; border: 0; border-radius: 8px; background: var(--gold); color: var(--ink); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .door, .nav-game { transition: none; } }
+
+.picker { background: var(--wine); color: var(--ivory); }
+.picker-inner { max-width: 1420px; margin: 0 auto; padding: 34px clamp(18px, 4vw, 60px) 46px; }
+.picker-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.nav-title { display: block; margin: 0; color: var(--ivory); font: 900 clamp(28px, 3vw, 38px)/1.1 var(--serif); }
+.search { flex: 0 1 340px; width: auto; min-height: 48px; margin: 0; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--ivory); color: var(--ink); font-size: 16px; }
+.nav-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
+.nav-filter { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 2px solid #c24a52; border-radius: 999px; background: transparent; color: var(--ivory); font-size: 15px; font-weight: 700; }
+.nav-filter b { font: 900 17px/1 var(--serif); }
+.nav-filter small { opacity: .8; font-size: 14px; font-weight: 400; }
+.nav-filter[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+#games { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 22px 16px; }
+.nav-game { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-height: 132px; padding: 48px 14px 14px; border: 3px solid transparent; border-radius: 12px; background: var(--ivory); color: var(--ink); text-align: left; box-shadow: 0 7px 0 var(--edge); transition: transform .12s; }
+.nav-game:hover { background: var(--ivory); transform: translateY(-3px); }
+.nav-game:active { transform: translateY(4px); box-shadow: 0 3px 0 var(--edge); }
+.nav-game[aria-current="true"] { background: #fff8e8; border-color: var(--gold); color: var(--ink); font-weight: inherit; box-shadow: 0 7px 0 var(--gold); }
+.nav-mark { position: absolute; top: 10px; left: 10px; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--red); border-radius: 5px; color: var(--red); font: 900 15px/1 var(--serif); }
+.nav-primary { color: var(--red); font: 900 21px/1.2 var(--serif); overflow-wrap: anywhere; }
+.nav-secondary { font-size: 14px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.no-results { color: var(--ivory); font-size: 16px; }
+
+.layout { display: block; max-width: 1420px; padding-top: 38px; }
+.game-group, .kicker { text-transform: none; letter-spacing: 0; font-size: 15px; }
+.game-group { color: var(--red); }
+h1 { font-weight: 900; letter-spacing: -.02em; }
+.timer { border: 0; border-radius: 12px; background: var(--ivory); box-shadow: 0 6px 0 var(--line); }
+.clock { color: var(--red); font-weight: 900; }
+.timer select, .timer button { min-height: 38px; border: 2px solid var(--line); border-radius: 8px; background: var(--white); font-size: 14px; }
+.table { border: 0; border-radius: 16px; background: var(--white); box-shadow: 0 8px 0 var(--line); }
+.draw-bar { border-bottom: 2px solid var(--tint); }
+.options select { border: 2px solid var(--line); border-radius: 8px; }
+.button { border: 2px solid var(--line); border-radius: 9px; }
+.button.primary { background: var(--red); border-color: var(--red); color: var(--ivory); box-shadow: 0 4px 0 #6e0a12; }
+.button.primary:active:enabled { transform: translateY(3px); box-shadow: 0 1px 0 #6e0a12; }
+.stage { background-image: none; background: linear-gradient(var(--white), var(--white)); }
+.prompt { font-weight: 900; letter-spacing: -.02em; }
+.tile { background: var(--red); border-color: var(--red); box-shadow: 0 4px 0 #6e0a12; color: var(--ivory); }
+.rules { border-top: 2px solid var(--tint); }
+.rules summary { color: var(--red); }
+
+@media (max-width: 800px) {
+  .doors-inner { padding-bottom: 32px; }
+  .doors-title h2 { font-size: 64px; }
+  .picker-inner { padding-block: 18px 22px; }
+  .mobile-menu { min-height: 52px; border: 0; border-radius: 12px; background: var(--ivory); color: var(--ink); font-size: 17px; font-weight: 700; box-shadow: 0 6px 0 var(--edge); }
+  .nav-body { border: 0; padding: 20px 0 0; background: transparent; }
+  .nav-title { display: none; }
+  .nav-filters { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * clamp(18px, 4vw, 60px)); padding: 0 clamp(18px, 4vw, 60px) 6px; scrollbar-width: none; }
+  .nav-filter { flex: none; }
+  #games { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 12px; }
+  .nav-game { min-height: 116px; padding: 44px 12px 12px; }
+  .nav-primary { font-size: 19px; }
+  .layout { padding-top: 24px; }
+}
+@media (max-width: 475px) {
+  .lang button, .pinyin-toggle { padding: 4px 9px; font-size: 13px; min-height: 36px; }
+  .search { flex-basis: 100%; }
+}
+body.hosted-game .doors, body.hosted-game .picker { display: none !important; }
 </style>
 </head>
 <body>
@@ -224,15 +328,48 @@ body.hosted-game .layout { display: block; margin-top: 0; }
     <a class="online-entry" href="./online/index.html">Play online</a>
   </div>
 </header>
-<div class="layout">
-  <aside class="sidebar" id="sidebar" data-open="false">
+<section class="doors" aria-labelledby="doors-title">
+  <div class="doors-inner">
+    <div class="doors-title">
+      <h2 id="doors-title" lang="zh-Hans">游戏夜</h2>
+      <p>Party games for one shared screen, or a whole room playing on their phones.</p>
+    </div>
+    <div class="door-list">
+      <a class="door" href="#sidebar" id="door-play">
+        <span class="door-mark" aria-hidden="true">玩</span>
+        <strong>Play here</strong>
+        <span>Pick a game and run it on this screen.</span>
+        <small lang="zh-Hans">在这台设备上玩</small>
+      </a>
+      <a class="door" href="./game-night-host/">
+        <span class="door-mark" aria-hidden="true">主</span>
+        <strong>Host a room</strong>
+        <span>Regular Game Night or Mystery Night, with phones and a TV.</span>
+        <small lang="zh-Hans">创建房间</small>
+      </a>
+      <form class="door door-join" action="./online/index.html" method="get">
+        <span class="door-mark" aria-hidden="true">入</span>
+        <label for="door-code">Join a room</label>
+        <input id="door-code" name="join" maxlength="10" pattern="[A-Za-z0-9]{4,10}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" title="4–10 letters or digits" required>
+        <button type="submit">Join</button>
+      </form>
+    </div>
+  </div>
+</section>
+<aside class="sidebar picker" id="sidebar" data-open="false">
+  <div class="picker-inner">
     <button type="button" class="button mobile-menu" id="menu" aria-controls="nav-body" aria-expanded="false">Choose a game <span aria-hidden="true">▾</span></button>
     <div class="nav-body" id="nav-body">
-      <label for="search" class="nav-title">Games <span lang="zh-Hans">游戏</span></label>
-      <input id="search" class="search" type="search" aria-label="Find a game" placeholder="Find a game… / 搜索游戏" autocomplete="off">
-      <nav id="games" aria-label="Games"></nav>
+      <div class="picker-head">
+        <h2 class="nav-title" id="nav-heading">Choose a game</h2>
+        <input id="search" class="search" type="search" aria-label="Find a game" placeholder="Search in English or 中文" autocomplete="off">
+      </div>
+      <div class="nav-filters" id="nav-filters" role="group" aria-label="Kinds of game"></div>
+      <nav id="games" aria-labelledby="nav-heading"></nav>
     </div>
-  </aside>
+  </div>
+</aside>
+<div class="layout" id="play">
   <main class="main">
     <div class="intro">
       <div>
@@ -5184,39 +5321,61 @@ function renderStage() {
 
 const openGameGroups = new Set([state.game.group]);
 
+const groupMarks = { acting: '演', words: '词', guessing: '猜', deduction: '推', strategy: '谋' };
+let navFilter = 'all';
+
+function chooseGame(game) {
+  selectGame(game);
+  toggleMenu(false);
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('play').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  $('title').focus({ preventScroll: true });
+}
+
 function renderNav() {
   const target = $('games');
   const search = $('search').value.trim().toLowerCase();
-  target.replaceChildren();
-  for (const [id, labels] of Object.entries(groups)) {
-    const filtered = games.filter((game) => game.group === id && [...game.names, game.keywords ?? ''].join(' ').toLowerCase().includes(search));
-    if (filtered.length === 0) continue;
-    const section = node('details', 'nav-group');
-    section.open = Boolean(search) || openGameGroups.has(id);
-    section.addEventListener('toggle', () => {
-      if (search || !section.isConnected) return;
-      if (section.open) openGameGroups.add(id);
-      else openGameGroups.delete(id);
+  const matches = games.filter((game) => [...game.names, game.keywords ?? ''].join(' ').toLowerCase().includes(search));
+  const filters = $('nav-filters');
+  filters.replaceChildren();
+  for (const [id, labels] of [['all', ['All games', '全部游戏']], ...Object.entries(groups)]) {
+    const count = matches.filter((game) => id === 'all' || game.group === id).length;
+    const chip = node('button', 'nav-filter');
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(navFilter === id));
+    const mark = node('b', '', groupMarks[id] ?? '全');
+    mark.setAttribute('aria-hidden', 'true');
+    chip.append(mark, node('span', '', state.lang === 'zh' ? labels[1] : labels[0]), node('small', '', String(count)));
+    chip.addEventListener('click', () => {
+      navFilter = id;
+      renderNav();
+      filters.querySelector('[aria-pressed="true"]')?.focus();
     });
-    section.append(node('summary', 'nav-group-title', state.lang === 'zh' ? labels[1] : labels[0]));
-    const buttons = node('div', 'nav-group-games');
-    filtered.forEach((game) => {
-      const button = node('button', 'nav-game', state.lang === 'zh' ? game.names[1] : game.names[0]);
-      button.type = 'button';
-      button.dataset.game = game.id;
-      button.title = game.names.join(' / ');
-      if (game.id === state.game.id) button.setAttribute('aria-current', 'true');
-      button.addEventListener('click', () => {
-        selectGame(game);
-        toggleMenu(false);
-        $('title').focus({ preventScroll: true });
-      });
-      buttons.append(button);
-    });
-    section.append(buttons);
-    target.append(section);
+    filters.append(chip);
   }
-  if (!target.children.length) target.append(node('p', 'no-results', compact(['No matching games.', '找不到相关游戏。'])));
+  target.replaceChildren();
+  const visible = matches.filter((game) => navFilter === 'all' || game.group === navFilter);
+  for (const game of visible) {
+    const button = node('button', 'nav-game');
+    button.type = 'button';
+    button.dataset.game = game.id;
+    button.title = groups[game.group][state.lang === 'zh' ? 1 : 0];
+    const [primary, secondary] = state.lang === 'en' ? [game.names[0], game.names[1]] : [game.names[1], state.lang === 'zh' ? '' : game.names[0]];
+    const mark = node('span', 'nav-mark', groupMarks[game.group]);
+    mark.setAttribute('aria-hidden', 'true');
+    const main = node('span', 'nav-primary', primary);
+    main.lang = state.lang === 'en' ? 'en' : 'zh-Hans';
+    button.append(mark, main);
+    if (secondary && secondary !== primary) {
+      const second = node('span', 'nav-secondary', secondary);
+      second.lang = state.lang === 'en' ? 'zh-Hans' : 'en';
+      button.append(second);
+    }
+    if (game.id === state.game.id) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => chooseGame(game));
+    target.append(button);
+  }
+  if (!visible.length) target.append(node('p', 'no-results', compact(['No matching games.', '找不到相关游戏。'])));
 }
 
 function renderRules() {
@@ -5237,6 +5396,7 @@ function renderHeading() {
   $('rules-en').hidden = lang === 'zh';
   $('rules-zh').hidden = lang === 'en';
   $('menu').textContent = lang === 'zh' ? '选择游戏 ▾' : 'Choose a game ▾';
+  $('nav-heading').textContent = lang === 'zh' ? '选择游戏' : 'Choose a game';
   const drawLabels = { code: ['Draw board', '抽卡片'], translation: ['New round', '新一轮'] };
   $('draw').textContent = compact(drawLabels[game.id] ?? ['Draw', '抽取']);
   $('draw').closest('.draw-bar').hidden = game.id === 'photo-lineup';
@@ -5367,9 +5527,10 @@ $('duration').addEventListener('change', resetTimer);
 $('menu').addEventListener('click', () => toggleMenu($('sidebar').dataset.open !== 'true'));
 $('search').addEventListener('input', renderNav);
 $('search').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') $('games').querySelector('details[open] button')?.click();
+  if (event.key === 'Enter') $('games').querySelector('.nav-game')?.click();
 });
 $('draw').addEventListener('click', draw);
+$('door-play').addEventListener('click', () => toggleMenu(true));
 $('toggle-pinyin').addEventListener('click', () => {
   const toggle = $('toggle-pinyin');
   const on = toggle.getAttribute('aria-pressed') !== 'true';
