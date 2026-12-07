@@ -6,6 +6,8 @@ import { canProcess, controlGame, currentActions, processActions } from "../game
 import { playerBubble } from "../games/profile.js";
 import { renderPublicGame, renderPublicMystery, showTimer } from "../games/game-view.js";
 import { createGameControls } from "./host-games.js";
+import { renderTV } from "../games/tv-view.js";
+import { deliverLetters, letterRules, pendingLetters, saveLetterRules } from "../games/letters.js";
 
 const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -27,6 +29,10 @@ let previousTeams;
 let previousPublicGame;
 let previousPublicMystery;
 let dragging;
+let previousTV;
+let workingLetters = false;
+let syncingPeople = false;
+let lettersKey;
 const lastRoomKey = "game-night-host:last-room";
 
 function element(tag, text, className) {
@@ -367,6 +373,15 @@ function render(current) {
   }
   roomSeen = true;
   sessionId = scoreboard.sessionId;
+  if (view === "tv") {
+    const key = JSON.stringify(scoreboard);
+    if (key !== previousTV) {
+      previousTV = key;
+      byId("tv-stage").hidden = false;
+      renderTV(byId("tv-stage"), scoreboard, roomCode);
+    }
+    return;
+  }
   renderLeaderboard(scoreboard);
   const publicGameKey = JSON.stringify([scoreboard.round ?? null, scoreboard.teams]);
   if (previousPublicGame !== publicGameKey) {
@@ -398,8 +413,56 @@ function render(current) {
   byId("guest-empty").textContent = guests
     ? `${onlineCount} joined · ${teams.length} teams`
     : "Loading players… · 正在加载…";
+  renderLetterSettings(scoreboard);
   assignGuests();
   handleActions();
+  handleLetters();
+  syncPeople();
+}
+
+// The TV can only read the scoreboard, so copy joined players' names there for the lobby screen.
+async function syncPeople() {
+  if (!online || syncingPeople || busy || !room) return;
+  const wanted = Object.fromEntries(Object.entries(room.roster ?? {}).filter(([, player]) => player.online)
+    .map(([uid, { name, teamId }]) => [uid, { name, teamId }]));
+  const sorted = (value) => JSON.stringify(Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+  if (sorted(wanted) === sorted(room.scoreboard.people)) return;
+  syncingPeople = true;
+  try {
+    await changeRoom(roomCode, (current) => {
+      const people = Object.fromEntries(Object.entries(current.roster ?? {}).filter(([, player]) => player.online)
+        .map(([uid, { name, teamId }]) => [uid, { name, teamId }]));
+      if (sorted(people) === sorted(current.scoreboard.people)) return "unchanged";
+      current.scoreboard.people = people;
+    });
+  } catch { /* The next update tries again. */ } finally {
+    syncingPeople = false;
+  }
+}
+
+async function handleLetters() {
+  if (!online || workingLetters || !pendingLetters(room).length) return;
+  workingLetters = true;
+  try {
+    await changeRoom(roomCode, (current) => deliverLetters(current, Date.now()));
+  } catch (error) {
+    if (error.message !== "No letters to deliver.") status(errorMessage(error), true);
+  } finally {
+    workingLetters = false;
+  }
+}
+
+function renderLetterSettings(scoreboard) {
+  const rules = letterRules(scoreboard);
+  const sent = Object.values(room.letterStatus ?? {}).reduce((total, entry) => total + (entry.sent ?? 0), 0);
+  const key = JSON.stringify([rules, sent]);
+  if (key === lettersKey) return;
+  lettersKey = key;
+  if (document.activeElement?.closest("#letter-settings")) return;
+  byId("letters-enabled").value = rules.enabled ? "on" : "off";
+  byId("letters-anonymous").value = rules.anonymous;
+  byId("letters-limit").value = rules.limit;
+  byId("letters-summary").textContent = `${sent} letter${sent === 1 ? "" : "s"} passed so far · 已传 ${sent} 张纸条`;
 }
 
 function showEnded() {
@@ -461,6 +524,16 @@ onSubmit("create-room", async () => {
   if (!title) throw new Error("Enter a name for this game night.");
   const mode = document.querySelector('input[name="room-mode"]:checked').value;
   openRoom(await createRoom(title, mode, byId("custom-code").value));
+});
+
+onSubmit("letter-settings", async () => {
+  const settings = {
+    enabled: byId("letters-enabled").value === "on",
+    anonymous: byId("letters-anonymous").value,
+    limit: byId("letters-limit").valueAsNumber || 0
+  };
+  lettersKey = undefined;
+  await changeRoom(roomCode, (current) => saveLetterRules(current, settings));
 });
 
 onSubmit("add-team", async () => {

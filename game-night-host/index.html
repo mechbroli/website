@@ -13,6 +13,7 @@
   <script type="module" src="./host.js"></script>
 </head>
 <body>
+  <div id="tv-stage" hidden></div>
   <main>
     <header>
       <a id="online-home" href="../online/index.html">← Play online · 在线游戏</a>
@@ -99,6 +100,21 @@
         </details>
       </section>
 
+      <section class="panel" id="letters-panel" aria-labelledby="letters-heading">
+        <h2 id="letters-heading">Secret letters · 秘密纸条</h2>
+        <p class="muted">Players pass notes to each other from their phones, like at a model UN. · 玩家可以用手机互传纸条。</p>
+        <form id="letter-settings" class="form-row">
+          <label>Letters · 纸条 <select id="letters-enabled"><option value="on">On · 开启</option><option value="off">Off · 关闭</option></select></label>
+          <label>Sender names · 署名 <select id="letters-anonymous">
+            <option value="choice">Players choose · 玩家自选</option>
+            <option value="always">Always anonymous · 一律匿名</option>
+            <option value="never">Always signed · 一律署名</option>
+          </select></label>
+          <label class="amount">Letters per player · 每人上限 <input id="letters-limit" type="number" min="0" max="99" step="1" value="0"></label>
+          <button type="submit">Save letter rules · 保存</button>
+        </form>
+        <p class="muted">0 means unlimited. · 0 表示不限。 <span id="letters-summary"></span></p>
+      </section>
       <section class="panel mystery-panel" id="mystery-panel" aria-labelledby="mystery-heading">
         <h2 id="mystery-heading">Mystery setup · 推理设置</h2>
         <div id="lineup-controls"></div>

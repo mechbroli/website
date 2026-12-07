@@ -1,6 +1,6 @@
 import { whispersModes } from "./online-games.js";
 import { node } from "./profile.js";
-import { gameName, localText } from "./catalog.js";
+import { catalog, gameName, localText } from "./catalog.js";
 
 function displayText(value, lang) {
   return !lang && value?.en && value?.zh ? `${value.en}
@@ -118,9 +118,50 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
   const t = (en, zh) => text(lang, en, zh);
   target.append(node("h2", gameName(round.game, lang)));
   if (round.winner) target.append(node("p", `${teamName(scoreboard, round.winner)} wins · 获胜`, "game-result"));
+  if (round.intro && catalog[round.game]) {
+    const rules = catalog[round.game].rules;
+    target.append(node("p", t("How to play", "玩法"), "muted"), node("p", lang ? rules[lang === "zh" ? 1 : 0] : `${rules[0]}\n${rules[1]}`, "story"));
+  }
+  if (round.order?.length) {
+    const order = node("ol", undefined, "turn-list");
+    round.order.forEach((uid, index) => {
+      const item = node("li", roundName(round, uid));
+      if (index === (round.turn ?? 0) && !round.intro) item.dataset.current = "";
+      if (round.solved?.[uid]) item.dataset.done = "";
+      order.append(item);
+    });
+    target.append(node("p", t("Turn order", "出场顺序"), "muted"), order);
+  }
+  if (round.kind === "answers") {
+    target.append(node("p", displayText(round.question, lang), "story"));
+    if (round.choices?.length) addItems(target, round.choices.map((choice, index) => `${"ABCD"[index]} · ${localText(choice, lang)}`));
+    if (round.stage === "answering") {
+      const done = Object.keys(round.answered ?? {}).length;
+      target.append(node("p", t(`${done}/${Object.keys(round.players).length} answered`, `已作答 ${done}/${Object.keys(round.players).length}`), "muted"));
+    } else {
+      if (round.subjectAnswer) target.append(node("p", t(`${roundName(round, round.subject)} said: ${round.subjectAnswer}`, `${roundName(round, round.subject)} 的答案：${round.subjectAnswer}`), "game-result"));
+      if (round.answer) target.append(node("p", t(`Answer: ${localText(round.answer, "en")}`, `答案：${localText(round.answer, "zh")}`), "game-result"));
+      addItems(target, (round.groups ?? []).map((group, index) => `${round.scoring?.[index] ? "★ " : ""}${group.text} · ${group.uids.map((uid) => roundName(round, uid)).join(", ")}`));
+    }
+    return;
+  }
+  if (round.kind === "heads") {
+    const current = round.order?.[round.turn ?? 0];
+    if (round.stage !== "complete") target.append(node("p", t(`${roundName(round, current)} is asking yes/no questions.`, `${roundName(round, current)} 正在提问。`)));
+    const solved = Object.entries(round.reveal ?? round.solved ?? {});
+    if (solved.length) addItems(target, solved.map(([uid, identity]) => `${roundName(round, uid)} · ${Array.isArray(identity) ? (lang === "zh" ? identity[1] : lang ? identity[0] : identity.join(" · ")) : identity}`));
+    return;
+  }
   if (round.kind === "table") {
+    if (round.display?.blocks?.length) {
+      for (const block of round.display.blocks) {
+        if (block.items) addItems(target, block.items);
+        else target.append(node("p", block.text, block.type === "prompt" ? "story display-prompt" : "story"));
+      }
+    }
+    if (round.used?.length) target.append(node("p", t(`Already said: ${round.used.join(", ")}`, `已说过：${round.used.join("，")}`), "muted"));
     if (round.shared) target.append(node("p", displayText(round.shared, lang), "story"));
-    else target.append(node("p", t("Follow the host’s instructions and play together in the room.", "请听主持人的说明，在现场一起玩。")));
+    else if (!round.display?.blocks?.length) target.append(node("p", t("Follow the host’s instructions and play together in the room.", "请听主持人的说明，在现场一起玩。")));
     if (round.recipientName) target.append(node("p", t(`Private prompt sent to ${round.recipientName}.`, `私人题目已发送给 ${round.recipientName}。`), "muted"));
     return;
   }

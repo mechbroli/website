@@ -7,6 +7,7 @@ import { emojis, playerBubble, preparePhoto } from "../games/profile.js";
 import { select, showTimer } from "../games/game-view.js";
 import { createExperience, label, translatePage } from "./experience.js";
 import { appearanceControls, bilingual, preferences, roleText } from "./preferences.js";
+import { createLetters } from "./letters-phone.js";
 
 const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -19,7 +20,8 @@ const joinTeam = byId("join-team");
 const requestedTeam = byId("requested-team");
 let previewRequest = 0;
 let active;
-const experience = createExperience(render);
+const experience = createExperience(render, (tab) => letters.viewing(tab === "letters"));
+const letters = createLetters();
 const renderGames = createPlayerGames((message) => status(message, true, "player-status"));
 const avatarEmoji = byId("avatar-emoji");
 const bubbleColour = byId("bubble-colour");
@@ -97,6 +99,16 @@ function renderScores(session) {
     return card;
   });
   byId("joined-scores").replaceChildren(...cards);
+  const ranked = orderedTeams(scoreboard).sort(([, a], [, b]) => b.score - a.score);
+  byId("scores-list").replaceChildren(...ranked.map(([id, { name, score }], index) => {
+    const row = element("li", undefined, "score-row");
+    row.toggleAttribute("data-own-team", id === assigned);
+    const members = Object.values(roster).filter((player) => player.teamId === id && player.online).map((player) => player.name);
+    const info = element("div");
+    info.append(element("strong", name), element("small", members.join(", ") || label("No players yet", "暂无玩家")));
+    row.append(element("span", String(index + 1), "score-rank"), info, element("span", score, "score-value"));
+    return row;
+  }));
 }
 
 function renderRole(session) {
@@ -166,6 +178,7 @@ function render(session) {
     renderRole(session);
     renderRequest(session);
     renderGames(session);
+    letters.render(session);
   }
   status("");
 }
@@ -245,12 +258,13 @@ function openRoom(code, player) {
       session.nomination = value;
       if (session.scoreboard && !session.inBriefing) renderRequest(session);
     }, playerError),
-    ...Object.entries({ gameCard: "gameCards", mysteryCard: "mysteryCards", action: "inbox", ballot: "ballots" }).map(([key, path]) =>
+    ...Object.entries({ gameCard: "gameCards", mysteryCard: "mysteryCards", action: "inbox", ballot: "ballots", mail: "mail", letterStatus: "letterStatus" }).map(([key, path]) =>
       watchRoomDetail(code, `${path}/${player.uid}`, (value) => {
         if (active !== session) return;
         session[key] = value;
         if (session.scoreboard) {
-          if (key === "mysteryCard" || key === "gameCard" || key === "ballot") render(session);
+          if (key === "mail" || key === "letterStatus") { if (!session.inBriefing) letters.render(session); }
+          else if (key === "mysteryCard" || key === "gameCard" || key === "ballot") render(session);
           else if (!session.inBriefing) {
             renderRole(session);
             renderGames(session);

@@ -30,10 +30,13 @@ export function prepareGame(game, options) {
     };
   }
   if (game === "translation") {
-    return Object.fromEntries(Object.entries(translationDecks).map(([language, topics]) =>
-      [language, shufflePlayers(options.topic === "all" ? Object.values(topics).flat() : topics[options.topic] ?? [])]));
+    const chosen = options.topic === "all" ? Object.values(translationDecks) : [translationDecks[options.topic]].filter(Boolean);
+    // Only a slice of each shuffled deck is stored with the round, which keeps every room save small.
+    return Object.fromEntries(["en", "zh"].map((language) =>
+      [language, shufflePlayers(chosen.flatMap((deck) => deck[language])).slice(0, 80)]));
   }
   if (game === "crops") return { pots: Array.from({ length: 6 }, () => shufflePlayers(pool)) };
+  if (game === "heads") return { cards: shufflePlayers(decks.heads).slice(0, 40) };
   if (game === "charades") {
     const deck = options.theme === "any"
       ? [...decks.actions, ...decks.sayings, ...decks.idioms, ...decks.films] : decks[options.theme];
@@ -224,6 +227,167 @@ function drawTranslation(room, round, secret) {
   room.gameCards[round.lead] = { id: round.id, role: "Clue-giver", prompt: [prompt] };
 }
 
+// ---- Question games: everyone answers on their phone, the TV reveals the answers together ----
+export const answerGames = new Set(["herd", "match", "who", "trivia"]);
+const normalise = (text) => String(text ?? "").toLocaleLowerCase().normalize("NFKC").replace(/[\s\p{P}\p{S}]+/gu, "");
+
+function setQuestion(round, secret, { question, choices, answer }) {
+  round.question = question;
+  if (choices?.length) round.choices = choices;
+  else delete round.choices;
+  if (answer && localText(answer)) secret.answer = answer;
+  else delete secret.answer;
+  round.stage = "answering";
+  round.answered = {};
+  secret.answers = {};
+  for (const key of ["groups", "scoring", "points", "answer", "subjectAnswer"]) delete round[key];
+}
+
+function startAnswers(room, round, secret, options) {
+  if (!localText(options.question)) return "Choose or type a question.";
+  if (round.game === "who" && !Object.hasOwn(round.players, options.subject)) return "Choose the guest who answers about themselves.";
+  round.kind = "answers";
+  round.questionNumber = 1;
+  round.total = {};
+  if (round.game === "who") round.subject = options.subject;
+  setQuestion(round, secret, options);
+  for (const uid of Object.keys(round.players)) {
+    room.gameCards[uid] = { id: round.id, role: round.game === "who" ? (uid === round.subject ? "Guest" : "Guesser") : "Player" };
+  }
+}
+
+function answerPoints(round) {
+  const points = {};
+  const add = (team, amount = 1) => { if (team) points[team] = (points[team] ?? 0) + amount; };
+  const teamOf = (uid) => round.players[uid]?.teamId;
+  const scoring = (round.groups ?? []).filter((group, index) => round.scoring?.[index]);
+  if (round.game === "herd") scoring.forEach(({ uids }) => uids.forEach((uid) => add(teamOf(uid))));
+  if (round.game === "who") scoring.forEach(({ uids }) => uids.filter((uid) => uid !== round.subject).forEach((uid) => add(teamOf(uid))));
+  if (round.game === "trivia") {
+    const teams = new Set(scoring.flatMap(({ uids }) => uids.map(teamOf)));
+    teams.forEach((team) => add(team));
+  }
+  if (round.game === "match") {
+    const byTeam = {};
+    (round.groups ?? []).forEach(({ uids }, index) => uids.forEach((uid) => { (byTeam[teamOf(uid)] ??= new Set()).add(index); }));
+    for (const [team, groups] of Object.entries(byTeam)) {
+      const members = (round.groups ?? []).flatMap(({ uids }) => uids).filter((uid) => teamOf(uid) === team);
+      if (members.length >= 2 && groups.size === 1) add(team);
+    }
+  }
+  return points;
+}
+
+function revealAnswers(room, round) {
+  const secret = room.roundSecret ??= {};
+  const answers = { ...(secret.answers ?? {}) };
+  if (round.game === "who" && answers[round.subject]) {
+    round.subjectAnswer = answers[round.subject];
+    delete answers[round.subject];
+  }
+  const groups = [];
+  for (const [uid, text] of Object.entries(answers)) {
+    const key = normalise(text);
+    let group = groups.find((item) => item.key === key);
+    if (!group) groups.push(group = { key, text, uids: [] });
+    group.uids.push(uid);
+  }
+  groups.sort((a, b) => b.uids.length - a.uids.length);
+  round.groups = groups.map(({ text, uids }) => ({ text, uids }));
+  round.scoring = {};
+  const matches = (target) => {
+    const keys = [target?.en, target?.zh, typeof target === "string" ? target : null].filter(Boolean).map(normalise);
+    groups.forEach((group, index) => { if (keys.includes(group.key)) round.scoring[index] = true; });
+  };
+  if (round.game === "herd" && groups.length && (groups.length === 1 || groups[0].uids.length > groups[1].uids.length)) round.scoring[0] = true;
+  if (round.game === "who") matches(round.subjectAnswer);
+  if (round.game === "trivia" && secret.answer) {
+    round.answer = secret.answer;
+    matches(secret.answer);
+  }
+  round.stage = "revealed";
+  round.points = answerPoints(round);
+}
+
+function addPoints(total, points) {
+  for (const [team, amount] of Object.entries(points ?? {})) total[team] = (total[team] ?? 0) + amount;
+  return total;
+}
+
+// ---- Celebrity Heads: every phone shows everyone else's identity ----
+function startHeads(room, round, secret, seed) {
+  const ids = Object.keys(round.players);
+  if (ids.length < 2) return "Celebrity Heads needs at least two joined players.";
+  if (seed.cards.length < ids.length) return "There aren't enough identity cards for everyone.";
+  secret.identities = Object.fromEntries(ids.map((uid, index) => [uid, seed.cards[index]]));
+  round.kind = "heads";
+  round.stage = "playing";
+  round.solved = {};
+  if (!round.order?.length) round.order = shufflePlayers(ids);
+  round.turn = 0;
+  for (const uid of ids) {
+    room.gameCards[uid] = { id: round.id, role: "Guesser",
+      others: Object.fromEntries(ids.filter((other) => other !== uid).map((other) => [other, secret.identities[other]])) };
+  }
+}
+
+function nextHeadsTurn(round) {
+  const order = round.order ?? [];
+  for (let step = 1; step <= order.length; step++) {
+    const index = (round.turn + step) % order.length;
+    if (!round.solved?.[order[index]]) {
+      round.turn = index;
+      return;
+    }
+  }
+  completeRound(round);
+}
+
+// ---- Shared round features: title card, turn order, what the TV shows, used answers, timer ----
+function applyOrder(round, options) {
+  const order = Array.isArray(options.turnOrder) ? options.turnOrder.filter((uid) => Object.hasOwn(round.players, uid)) : [];
+  if (!order.length) return;
+  round.order = [...new Set(order)];
+  round.orderMode = options.orderMode === "random" ? "random" : "chosen";
+  round.turn = 0;
+}
+
+function cleanBlocks(blocks) {
+  if (!Array.isArray(blocks)) return null;
+  return blocks.slice(0, 24).map((block) => ({
+    type: String(block.type ?? "text").slice(0, 12),
+    text: String(block.text ?? "").slice(0, 400),
+    ...(Array.isArray(block.items) ? { items: block.items.slice(0, 16).map((item) => String(item).slice(0, 160)) } : {})
+  })).filter((block) => block.text || block.items?.length);
+}
+
+function sharedControl(room, round, action, value) {
+  if (action === "begin") { delete round.intro; return true; }
+  if (action === "showIntro") { round.intro = true; return true; }
+  if (action === "turn" && round.order?.length && Number.isInteger(value)) {
+    round.turn = ((value % round.order.length) + round.order.length) % round.order.length;
+    return true;
+  }
+  if (action === "display") {
+    const blocks = cleanBlocks(value?.blocks);
+    if (blocks?.length) round.display = { blocks, title: String(value.title ?? "").slice(0, 80) };
+    else delete round.display;
+    return true;
+  }
+  if (action === "used" && typeof value === "string" && value.trim()) {
+    round.used = [...(round.used ?? []), value.trim().slice(0, 60)].slice(-60);
+    return true;
+  }
+  if (action === "usedClear") { delete round.used; return true; }
+  if (action === "timer") {
+    if (Number.isFinite(value?.deadline)) round.timer = { deadline: value.deadline };
+    else if (Number.isFinite(value?.remaining)) round.timer = { remaining: value.remaining };
+    else delete round.timer;
+    return true;
+  }
+  return false;
+}
+
 export function suggestedLeader(room, teamId) {
   const members = Object.entries(room.roster ?? {}).filter(([, player]) => player.online && player.teamId === teamId);
   if (!members.length) return "";
@@ -242,11 +406,17 @@ export function startGame(room, { id, game, options, seed, now, evidence, taskOr
   if (mystery?.lineup && mystery.stage === "playing" && upcomingGame(mystery) !== game) return "Start the next game from the mystery lineup.";
   const players = activePlayers(room);
   if (interactiveGames.has(game) && Object.keys(players).length < 2) return "Wait for at least two players to join and be assigned.";
-  const round = { id, game, tick: 0, players };
+  const round = { id, game, tick: 0, players, intro: true };
   const secret = {};
   room.gameCards = {};
+  applyOrder(round, options ?? {});
   let error;
   switch (game) {
+    case "herd":
+    case "match":
+    case "who":
+    case "trivia": error = startAnswers(room, round, secret, options); break;
+    case "heads": error = startHeads(room, round, secret, seed); break;
     case "imposter": error = startImposter(room, round, secret, options); break;
     case "codenames": error = startCodenames(room, round, secret, options, seed); break;
     case "crops": error = startCrops(room, round, secret, seed); break;
@@ -271,6 +441,9 @@ export function currentActions(room) {
 
 export function canProcess(round, uid, action, now) {
   if (!round?.players?.[uid] || round.stage === "complete") return false;
+  if (round.kind === "answers") {
+    return round.stage === "answering" && action.kind === "answer" && Boolean(action.text?.trim()) && !round.answered?.[uid];
+  }
   if (round.game === "imposter") {
     return (round.stage === "clues" && action.kind === "clue" && action.text?.trim() && !round.clues?.[uid])
       || (round.stage === "voting" && action.kind === "suspect" && action.target !== uid && Object.hasOwn(round.players, action.target));
@@ -352,6 +525,16 @@ export function processActions(room, id, now) {
   if (round.game === "imposter" && round.stage === "clues") {
     round.clues ??= {};
     for (const [uid, action] of entries) round.clues[uid] = action.text.trim();
+    return;
+  }
+  if (round.kind === "answers") {
+    room.roundSecret ??= {};
+    room.roundSecret.answers ??= {};
+    round.answered ??= {};
+    for (const [uid, action] of entries) {
+      room.roundSecret.answers[uid] = action.text.trim().slice(0, 80);
+      round.answered[uid] = true;
+    }
     return;
   }
   const [uid, action] = entries[0];
@@ -438,6 +621,52 @@ export function advanceCrops(room) {
 export function controlGame(room, id, action, value, now) {
   const round = room.scoreboard.round;
   if (round?.id !== id) return "The game has changed.";
+  if (sharedControl(room, round, action, value)) return;
+  if (round.kind === "answers") {
+    if (action === "revealAnswers" && round.stage === "answering") revealAnswers(room, round);
+    else if (action === "toggleGroup" && round.stage === "revealed" && round.groups?.[value]) {
+      round.scoring ??= {};
+      if (round.scoring[value]) delete round.scoring[value];
+      else round.scoring[value] = true;
+      round.points = answerPoints(round);
+    } else if (action === "mergeGroups" && round.stage === "revealed" && Array.isArray(value)) {
+      const [into, from] = value;
+      const target = round.groups?.[into];
+      const source = round.groups?.[from];
+      if (!target || !source || into === from) return "Choose two different answers to merge.";
+      const flags = round.groups.map((group, index) => Boolean(round.scoring?.[index]));
+      flags[into] = flags[into] || flags[from];
+      flags.splice(from, 1);
+      target.uids = [...target.uids, ...source.uids];
+      target.text = `${target.text} / ${source.text}`;
+      round.groups.splice(from, 1);
+      round.scoring = Object.fromEntries(flags.flatMap((flag, index) => flag ? [[index, true]] : []));
+      round.points = answerPoints(round);
+    } else if (action === "nextQuestion" && round.stage === "revealed") {
+      if (!localText(value?.question)) return "Choose or type the next question.";
+      round.total = addPoints(round.total ?? {}, round.points);
+      round.questionNumber = (round.questionNumber ?? 1) + 1;
+      setQuestion(round, room.roundSecret ??= {}, value);
+    } else return "That action is no longer available.";
+    round.tick += 1;
+    delete room.inbox;
+    return;
+  }
+  if (round.kind === "heads") {
+    const current = round.order?.[round.turn];
+    if (action === "headsSolved" && round.stage === "playing" && current && !round.solved?.[current]) {
+      round.solved ??= {};
+      round.solved[current] = room.roundSecret.identities[current];
+      nextHeadsTurn(round);
+    } else if (action === "headsNext" && round.stage === "playing") nextHeadsTurn(round);
+    else if (action === "headsFinish") {
+      round.reveal = room.roundSecret.identities;
+      completeRound(round);
+    } else return "That action is no longer available.";
+    if (round.stage === "complete") round.reveal = room.roundSecret.identities;
+    round.tick += 1;
+    return;
+  }
   if (round.kind === "table" && action === "share") {
     if (localText(value)) round.shared = value;
     else delete round.shared;
@@ -496,6 +725,17 @@ export function controlGame(room, id, action, value, now) {
 export function closeGame(room, id, successful, recordPoints) {
   const round = room.scoreboard.round;
   if (round?.id !== id) return "The game is already closed.";
+  let earned = null;
+  if (round.kind === "answers") earned = addPoints({ ...(round.total ?? {}) }, round.stage === "revealed" ? round.points : {});
+  if (round.kind === "heads") {
+    earned = {};
+    for (const uid of Object.keys(round.solved ?? {})) addPoints(earned, { [round.players[uid]?.teamId]: 1 });
+  }
+  for (const [team, amount] of Object.entries(earned ?? {})) {
+    if (!amount || !room.scoreboard.teams?.[team]) continue;
+    const error = recordPoints(room, { id: id + "-" + team, teamId: team, amount, reason: games[round.game].split(" · ")[0] });
+    if (error) return error;
+  }
   if (round.stage === "complete") {
     const amount = round.game === "charades" || round.game === "whispers" ? round.correct : round.winner ? 1 : 0;
     const teamId = round.team ?? round.winner;

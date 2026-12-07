@@ -1,7 +1,8 @@
-import { charadeDecks, closeGame, controlGame, cropChoices, currentActions, games, prepareGame,
+import { answerGames, charadeDecks, closeGame, controlGame, cropChoices, currentActions, games, prepareGame,
   startGame, suggestedLeader, whispersModes } from "../games/online-games.js";
+import { decks } from "../games/decks.js";
 import { beginMysteryGames, finishMysteryVote, openMysteryVote, shuffledTasks, skipMysteryGame, startMystery, upcomingGame, updateLineup } from "../games/mystery.js";
-import { catalog, gameName, interactiveGames } from "../games/catalog.js";
+import { catalog, gameName, interactiveGames, translationDecks } from "../games/catalog.js";
 import { shufflePlayers } from "../games/imposter.js";
 import { addItems, button, field, form, input, number, select } from "../games/game-view.js";
 import { node } from "../games/profile.js";
@@ -17,7 +18,81 @@ function bilingualEditors(title, limit = 240, multiline = false) {
   const zh = create();
   const row = node("fieldset", undefined, "bilingual-fields");
   row.append(node("legend", title), field("English", en), field("中文", zh));
-  return { row, value: () => ({ en: en.value.trim(), zh: zh.value.trim() }) };
+  return { row, value: () => ({ en: en.value.trim(), zh: zh.value.trim() }),
+    set: ([english = "", chinese = ""] = []) => { en.value = english; zh.value = chinese; } };
+}
+
+// Games whose draws are secret, so the host page never copies them to the TV automatically.
+const privateDraws = new Set(["hotseat", "contact", "karaoke", "lyrics", "heads", "sketch", "react", "smuggle", "crabs", "photo-lineup", "who"]);
+const pick = (cards) => cards[Math.floor(Math.random() * cards.length)];
+
+// A question card for the question games, as { question, choices, answer } with [English, Chinese] pairs.
+function drawQuestion(game, style) {
+  if (game === "who" && style === "choices") {
+    const [question, ...choices] = pick(decks.choices);
+    return { question, choices };
+  }
+  if (game === "who") return { question: pick(decks.personal) };
+  if (game === "trivia" && style === "family") return { question: pick(decks.familyTrivia) };
+  if (game === "trivia") {
+    const [question, answer] = pick(decks.trivia);
+    return { question, answer };
+  }
+  return { question: pick(decks[game === "match" ? "match" : "herd"]) };
+}
+
+// Question, optional four choices and optional answer, with a button to draw another card.
+function questionEditor(game, style) {
+  const question = bilingualEditors("Question · 题目", 200);
+  const choices = [0, 1, 2, 3].map((index) => bilingualEditors(`Choice ${"ABCD"[index]} · 选项`, 80));
+  const answer = bilingualEditors("Answer for the host · 答案（仅主持人可见）", 120);
+  const wrap = node("div", undefined, "question-editor");
+  const fill = () => {
+    const card = drawQuestion(game, style());
+    question.set(card.question);
+    choices.forEach((editor, index) => editor.set(card.choices?.[index]));
+    answer.set(card.answer);
+    choices.forEach((editor) => { editor.row.hidden = !(game === "who" && style() === "choices"); });
+    answer.row.hidden = game !== "trivia";
+  };
+  wrap.append(question.row, ...choices.map((editor) => editor.row), answer.row, button("Draw another question · 换一题", fill));
+  fill();
+  return { wrap, fill, value: () => ({
+    question: question.value(),
+    choices: game === "who" && style() === "choices" ? choices.map((editor) => editor.value()).filter((item) => item.en || item.zh) : [],
+    answer: game === "trivia" ? answer.value() : null
+  }) };
+}
+
+// Turn order: none, a random draw shown on the TV, or names tapped in order.
+function turnOrderPicker(players, defaultMode = "none") {
+  const mode = select([["none", "Not needed · 不需要"], ["random", "Random draw on the TV · 大屏随机抽签"], ["chosen", "Pick in order · 按顺序点选"]], defaultMode);
+  const wrap = node("div", undefined, "turn-order");
+  const chosen = [];
+  const picks = node("div", undefined, "order-picks");
+  const shown = node("ol", undefined, "order-list");
+  const renderPicks = () => {
+    picks.replaceChildren(...players.map(([uid, name]) => {
+      const control = button(name, () => {
+        if (!chosen.includes(uid)) chosen.push(uid);
+        renderPicks();
+      }, chosen.includes(uid));
+      control.classList.add("secondary");
+      return control;
+    }), button("Clear · 清除", () => { chosen.length = 0; renderPicks(); }));
+    shown.replaceChildren(...chosen.map((uid) => node("li", players.find(([id]) => id === uid)?.[1] ?? "")));
+    picks.hidden = shown.hidden = mode.value !== "chosen";
+  };
+  mode.addEventListener("change", renderPicks);
+  wrap.append(field("Turn order · 出场顺序", mode), picks, shown);
+  renderPicks();
+  return { wrap, value: () => {
+    if (mode.value === "random") return { orderMode: "random", turnOrder: shufflePlayers(players.map(([uid]) => uid)) };
+    if (mode.value === "chosen" && chosen.length) {
+      return { orderMode: "chosen", turnOrder: [...chosen, ...players.map(([uid]) => uid).filter((uid) => !chosen.includes(uid))] };
+    }
+    return {};
+  } };
 }
 
 export function createGameControls({ commit, getRoom }) {
@@ -33,6 +108,50 @@ export function createGameControls({ commit, getRoom }) {
   let boardKey;
   const lineupControls = document.getElementById("lineup-controls");
   const board = document.getElementById("local-board");
+  // The offline game inside the host page posts what it drew; the host can copy it to the TV.
+  const mirror = node("input");
+  mirror.type = "checkbox";
+  const mirrorChoice = new Map();
+  let latestDraw;
+  const drawText = (draw) => draw.blocks.map((block) => block.items?.join(" · ") ?? block.text).join("\n");
+  let resends = 0;
+  let resendTimer;
+  // A save can be skipped while another one is in progress, so check the TV caught up with the latest draw.
+  const checkMirror = (round) => {
+    if (!mirror.checked || !latestDraw || round?.kind !== "table" || resendTimer || resends >= 3) return;
+    const shown = round.display?.blocks?.map((block) => block.text || block.items?.join()).join("|");
+    const wanted = latestDraw.blocks.map((block) => (block.text ?? "").slice(0, 400) || block.items?.join()).join("|");
+    if (shown === wanted || !latestDraw.blocks.length) return;
+    resendTimer = setTimeout(() => {
+      resendTimer = undefined;
+      resends += 1;
+      sendToRound("display", latestDraw);
+    }, 1200);
+  };
+  const sendToRound = (action, value) => {
+    const round = getRoom()?.scoreboard.round;
+    if (round?.kind === "table") commit((current) => controlGame(current, round.id, action, value, Date.now()));
+  };
+  mirror.addEventListener("change", () => {
+    const round = getRoom()?.scoreboard.round;
+    if (round) mirrorChoice.set(round.id, mirror.checked);
+    if (mirror.checked && latestDraw) sendToRound("display", latestDraw);
+    activeKey = undefined;
+    render(getRoom());
+  });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.source !== board.contentWindow || !event.data) return;
+    const round = getRoom()?.scoreboard.round;
+    if (round?.kind !== "table") return;
+    if (event.data.type === "game-night-draw") {
+      latestDraw = { blocks: event.data.blocks ?? [], title: event.data.title ?? "" };
+      resends = 0;
+      if (mirror.checked) sendToRound("display", latestDraw);
+      activeKey = undefined;
+      render(getRoom());
+    }
+    if (event.data.type === "game-night-timer" && mirror.checked) sendToRound("timer", event.data.timer);
+  });
 
   for (const [id, title] of Object.entries(games)) {
     const option = node("option", title);
@@ -130,7 +249,8 @@ export function createGameControls({ commit, getRoom }) {
 
     if (game === "translation") {
       const lead = select([["", "Random · 随机"], ...onlinePlayers.map(([uid, { name }]) => [uid, name])]);
-      const topic = select([["all", "Mixed · 混合"], ["sayings", "Sayings & 成语"], ["poetry", "Poetry · 诗句"], ["titles", "Books & films · 名著与电影"]]);
+      const topic = select([["all", "All decks · 全部题库"],
+        ...Object.entries(translationDecks).map(([id, deck]) => [id, `${deck.names[0]} · ${deck.names[1]} (${deck.en.length + deck.zh.length})`])]);
       const direction = select([["alternate", "Alternate · 交替"], ["zh", "Chinese → English · 中译英"], ["en", "English → Chinese · 英译中"]]);
       const mode = select([["timed", "Timed team · 限时"], ["versus", "Head-to-head · 抢答"]]);
       const team = select(teamOptions);
@@ -146,6 +266,37 @@ export function createGameControls({ commit, getRoom }) {
           direction: direction.value, team: team.value, otherTeam: other.value };
       };
     }
+    if (answerGames.has(game)) {
+      let style = () => "";
+      if (game === "who") {
+        const guest = select(onlinePlayers.map(([uid, { name }]) => [uid, name]));
+        const kind = select([["open", "Top three · 前三名"], ["choices", "Four choices · 四选一"]]);
+        style = () => kind.value;
+        fields.push(field("Guest who answers about themselves · 被猜的人", guest), field("Question style · 题型", kind));
+        const editor = questionEditor(game, style);
+        kind.addEventListener("change", editor.fill);
+        fields.push(editor.wrap);
+        gameOptions = () => ({ ...editor.value(), subject: guest.value });
+      } else {
+        if (game === "trivia") {
+          const kind = select([["general", "General trivia · 常识"], ["family", "Family question · 亲友题"]]);
+          style = () => kind.value;
+          fields.push(field("Question type · 题型", kind));
+          const editor = questionEditor(game, style);
+          kind.addEventListener("change", editor.fill);
+          fields.push(editor.wrap);
+          gameOptions = () => editor.value();
+        } else {
+          const editor = questionEditor(game, style);
+          fields.push(editor.wrap);
+          gameOptions = () => editor.value();
+        }
+      }
+      fields.push(node("p", "Everyone types an answer on their phone. Answers stay hidden until you reveal them on the TV. · 大家在手机上作答，公布前答案保密。", "muted"));
+    }
+    if (game === "heads") {
+      fields.push(node("p", "Each phone shows everyone else’s identity. Players take turns asking yes/no questions. · 每部手机显示其他人的身份，轮流提问。", "muted"));
+    }
     if (!interactiveGames.has(game)) {
       const shared = bilingualEditors("Optional prompt for everyone · 公开题目");
       const personal = bilingualEditors("Optional private prompt · 私人题目");
@@ -153,6 +304,11 @@ export function createGameControls({ commit, getRoom }) {
       fields.push(shared.row, field("Private prompt recipient · 私人题目接收者", recipient), personal.row);
       gameOptions = () => ({ shared: shared.value(), privatePrompt: personal.value(), recipient: recipient.value });
     }
+
+    const order = turnOrderPicker(onlinePlayers.map(([uid, { name }]) => [uid, name]), game === "heads" ? "random" : "none");
+    fields.push(order.wrap);
+    const baseOptions = gameOptions;
+    gameOptions = () => ({ ...baseOptions(), ...order.value() });
 
     const main = bilingualEditors("Guaranteed clue · 必发线索");
     const first = bilingualEditors("Removable clue 1 · 线索一");
@@ -186,7 +342,9 @@ export function createGameControls({ commit, getRoom }) {
     const pending = room.mysterySecret?.pending;
     const locked = round.game === "crops" ? cropChoices(room).length :
       round.game === "imposter" && round.stage === "voting" ? currentActions(room).length : 0;
-    const key = JSON.stringify([round.id, round.tick, round.stage, round.lastGuess, Object.keys(round.clues ?? {}).length, locked]);
+    const key = JSON.stringify([round.id, round.tick, round.stage, round.lastGuess, Object.keys(round.clues ?? {}).length, locked,
+      round.intro, round.turn, round.order, Object.keys(round.answered ?? {}).length, round.groups, round.scoring, round.solved, round.used,
+      round.recipientName, Boolean(round.display), mirror.checked]);
     if (activeKey === key) return;
     activeKey = key;
     const checked = new Set([...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value));
@@ -197,7 +355,78 @@ export function createGameControls({ commit, getRoom }) {
       const now = Date.now();
       commit((current) => controlGame(current, round.id, action, value, now));
     };
+    const nameOf = (uid) => round.players?.[uid]?.name ?? "Player";
+    const stagePanel = node("div", undefined, "game-actions stage-controls");
+    stagePanel.append(round.intro
+      ? button("Begin · 开始（收起大屏标题卡）", () => update("begin"))
+      : button("Show title card on TV · 大屏显示标题卡", () => update("showIntro")));
+    if (round.order?.length) {
+      const current = round.order[round.turn ?? 0];
+      stagePanel.append(node("p", `Up now · 当前: ${nameOf(current)} (${(round.turn ?? 0) + 1}/${round.order.length})`, "next-game"),
+        button("Previous · 上一位", () => update("turn", (round.turn ?? 0) - 1)),
+        button("Next player · 下一位", () => update("turn", (round.turn ?? 0) + 1)));
+    }
+    active.append(stagePanel);
+
+    if (round.kind === "answers") {
+      const total = Object.keys(round.players).length;
+      if (round.stage === "answering") {
+        const done = Object.keys(round.answered ?? {}).map(nameOf);
+        tools.append(node("p", `${done.length}/${total} answered · 已作答${done.length ? ": " + done.join(", ") : ""}`),
+          button("Reveal answers on the TV · 在大屏公布答案", () => update("revealAnswers"), done.length === 0));
+      }
+      if (round.stage === "revealed") {
+        const list = node("div", undefined, "answer-groups");
+        (round.groups ?? []).forEach((group, index) => {
+          const row = node("div", undefined, "answer-group");
+          const check = node("input");
+          check.type = "checkbox";
+          check.checked = Boolean(round.scoring?.[index]);
+          check.addEventListener("change", () => update("toggleGroup", index));
+          const others = (round.groups ?? []).map((item, other) => [other, item.text]).filter(([other]) => other !== index);
+          row.append(field(`${group.text} · ${group.uids.map(nameOf).join(", ")}`, check));
+          if (others.length) {
+            const merge = select([["", "Merge another answer in · 合并答案"], ...others.map(([other, text]) => [String(other), text])]);
+            merge.addEventListener("change", () => { if (merge.value) update("mergeGroups", [index, Number(merge.value)]); });
+            row.append(merge);
+          }
+          list.append(row);
+        });
+        const label = { herd: "Tick the biggest group · 勾选人数最多的答案", who: "Tick answers that match the guest · 勾选猜中的答案",
+          trivia: "Tick correct answers · 勾选正确答案", match: "Teams whose players all match score a point · 全队答案一致即得分" }[round.game];
+        tools.append(node("p", label, "muted"), list);
+        const points = Object.entries(round.points ?? {}).map(([team, amount]) => `${room.scoreboard.teams[team]?.name ?? "Team"} +${amount}`);
+        tools.append(node("p", points.length ? `This question · 本题: ${points.join(", ")}` : "No points for this question yet. · 本题暂无得分。", "game-result"));
+        const style = () => round.choices ? "choices" : (round.game === "trivia" && !round.answer ? "family" : "");
+        const next = questionEditor(round.game, style);
+        tools.append(form("Next question · 下一题", () => update("nextQuestion", next.value()), next.wrap));
+      }
+    }
+    if (round.kind === "heads" && round.stage === "playing") {
+      const current = round.order?.[round.turn ?? 0];
+      tools.append(node("p", `${nameOf(current)} is asking questions · 正在提问`),
+        button(`${nameOf(current)} guessed it · 猜对了`, () => update("headsSolved")),
+        button("Skip to the next player · 下一位", () => update("headsNext")),
+        button("Reveal everyone and finish · 公布全部并结束", () => update("headsFinish")));
+    }
+
     if (round.kind === "table") {
+      const tableStage = node("div", undefined, "game-actions");
+      const hidden = privateDraws.has(catalog[round.game]?.offline ?? round.game);
+      mirror.checked = mirrorChoice.get(round.id) ?? !hidden;
+      tableStage.append(field(hidden ? "Show my draws on the TV (this game has secret cards) · 把抽到的题显示在大屏" : "Show my draws on the TV · 把抽到的题显示在大屏", mirror));
+      if (latestDraw?.blocks?.length) {
+        const recipient = select(Object.entries(round.players ?? {}).map(([uid, player]) => [uid, player.name]));
+        tableStage.append(form("Send the current draw privately · 私下发送当前题目", () => update("sendTablePrompt", {
+          recipient: recipient.value, prompt: { en: drawText(latestDraw), zh: "" } }), field("To · 发给", recipient)));
+        if (!mirror.checked) tableStage.append(button("Show the current draw on the TV once · 显示到大屏", () => update("display", latestDraw)));
+      }
+      if (round.display) tableStage.append(button("Clear the TV draw · 清除大屏题目", () => update("display", null)));
+      const used = input("", 60, false);
+      tableStage.append(form("Add to answers so far · 添加已用答案", () => { if (used.value.trim()) update("used", used.value.trim()); },
+        field("Answer said out loud · 已说过的答案", used)));
+      if (round.used?.length) tableStage.append(node("p", round.used.join(" · "), "muted"), button("Clear answers · 清空", () => update("usedClear")));
+      active.append(tableStage);
       const shared = bilingualEditors("Share a prompt on phones and TV · 向玩家和大屏发布题目");
       const personal = bilingualEditors("Send privately · 私人题目");
       const recipient = select(Object.entries(round.players ?? {}).map(([uid, player]) => [uid, player.name]));
@@ -376,9 +605,11 @@ export function createGameControls({ commit, getRoom }) {
       activeKey = undefined;
       if (!document.getElementById("game-panel").hidden) renderSetup(room, onlinePlayers, orderedTeams(room.scoreboard));
     }
+    checkMirror(round);
     const tableRound = round?.kind === "table" ? round.id : null;
     if (tableRound !== boardKey) {
       boardKey = tableRound;
+      latestDraw = undefined;
       board.hidden = !tableRound;
       if (tableRound) {
         const url = new URL("../index.html", import.meta.url);

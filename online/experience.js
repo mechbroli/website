@@ -19,7 +19,9 @@ const text = {
   "edit-bubble": ["Edit your player bubble", "自定义玩家头像"], "use-emoji": ["Use emoji", "使用表情"],
   "local-games": ["Local games", "本地游戏"], "online-title": ["Play online", "在线游戏"],
   "host-card": ["Host", "主持"], "host-help": ["Create or resume a room, manage teams and keep score.", "创建或继续房间、管理队伍并记分。"],
-  "join-card": ["Join", "加入"], "join-help": ["Enter the room code from your host.", "输入主持人提供的房间码。"]
+  "join-card": ["Join", "加入"], "join-help": ["Enter the room code from your host.", "输入主持人提供的房间码。"],
+  scores: ["Scores", "比分"], letters: ["Letters", "纸条"], "letter-to": ["To", "发给"], "letter-text": ["Your note", "纸条内容"],
+  "letter-anonymous": ["Send anonymously", "匿名发送"], "letter-send": ["Pass the note", "传纸条"], "letters-received": ["Received", "收到的纸条"]
 };
 
 export const label = (en, zh) => wording(preferences.language, en, zh);
@@ -36,7 +38,7 @@ const roleSummary = {
   Civilian: ["Play the games, look for clues, and rank three suspects when the final vote opens.", "参加游戏、寻找线索，最终投票时选出三位嫌疑人。"]
 };
 
-export function createExperience(rerender) {
+export function createExperience(rerender, onTab) {
   let tab = "play";
   let noteKey;
   let rulesKey;
@@ -61,6 +63,8 @@ export function createExperience(rerender) {
 
   function setPage(page) {
     tab = page;
+    document.body.dataset.tab = page;
+    onTab?.(page);
     for (const view of document.querySelectorAll("[data-screen]")) view.hidden = view.dataset.screen !== tab;
     for (const control of document.querySelectorAll("[data-page]")) {
       if (control.dataset.page === tab) control.setAttribute("aria-current", "page");
@@ -73,10 +77,12 @@ export function createExperience(rerender) {
     document.querySelector('[data-page="play"]').focus();
   });
 
-  document.querySelector(".player-nav").addEventListener("click", (event) => {
-    const control = event.target.closest("[data-page]");
-    if (control && !control.hidden) setPage(control.dataset.page);
-  });
+  for (const container of [document.querySelector(".player-nav"), document.querySelector(".room-header")]) {
+    container.addEventListener("click", (event) => {
+      const control = event.target.closest("[data-page]");
+      if (control && !control.hidden) setPage(control.dataset.page);
+    });
+  }
 
   noteEditor.addEventListener("input", () => {
     if (!noteKey) return;
@@ -218,5 +224,5 @@ export function createExperience(rerender) {
     return session.inBriefing;
   }
 
-  return { render, showEnded };
+  return { render, showEnded, currentTab: () => tab };
 }

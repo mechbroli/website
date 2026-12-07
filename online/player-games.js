@@ -69,11 +69,27 @@ export function createPlayerGames(reportError) {
   function renderGameControls(session, round) {
     const card = session.gameCard?.id === round?.id ? session.gameCard : null;
     const uid = session.uid;
+    // Keep anything half-typed when someone else's move redraws this card.
+    const draft = privateGame.querySelector("input:not([type=checkbox]), textarea");
+    const draftKey = JSON.stringify([round?.id, round?.tick, round?.stage]);
+    const kept = draft && privateGame.dataset.draftKey === draftKey ? { value: draft.value, focused: document.activeElement === draft } : null;
+    privateGame.dataset.draftKey = draftKey;
+    queueMicrotask(() => {
+      const next = privateGame.querySelector("input:not([type=checkbox]), textarea");
+      if (!kept || !next || next.value) return;
+      next.value = kept.value;
+      if (kept.focused) next.focus();
+    });
     privateGame.replaceChildren();
     privateGame.hidden = !round?.stage || !card;
     if (!round?.stage || !card) return;
     const lang = preferences.language;
     privateGame.append(node("h2", roleText(card.role, lang), "game-result"));
+    if (round.order?.length && !round.intro && round.stage !== "complete") {
+      const turn = round.order.indexOf(uid) - (round.turn ?? 0);
+      if (turn === 0) privateGame.append(node("p", label("It’s your turn!", "轮到你了！"), "your-turn"));
+      else if (turn === 1) privateGame.append(node("p", label("You’re up next.", "下一个就是你。"), "muted"));
+    }
     if (round.stage === "complete") return;
     if (card.prompt) {
       card.prompt.forEach((text) => privateGame.append(node("p", text, "private-prompt")));
@@ -96,6 +112,36 @@ export function createPlayerGames(reportError) {
       }, field(bilingual(label, lang), entry)));
     };
 
+    if (round.kind === "answers") {
+      privateGame.append(node("p", localText(round.question, lang), "private-prompt"));
+      if (round.choices?.length) addItems(privateGame, round.choices.map((choice, index) => `${"ABCD"[index]} · ${localText(choice, lang)}`));
+      if (round.stage !== "answering") waiting(label("Answers are on the TV.", "答案已在大屏公布。"));
+      else if (locked || round.answered?.[uid]) waiting(label("Answer locked in. Waiting for everyone else.", "答案已锁定，等待其他人。"));
+      else {
+        const prompt = round.game === "who" ? (uid === round.subject ? label("Your honest answer about yourself", "关于你自己的真实答案")
+          : label(`Guess what ${round.players[round.subject]?.name ?? "the guest"} will say`, `猜猜 ${round.players[round.subject]?.name ?? "嘉宾"} 会怎么答`))
+          : label("Your answer", "你的答案");
+        const entry = input("", 80);
+        privateGame.append(form(label("Lock in answer", "锁定答案"), () => {
+          if (entry.value.trim()) push({ kind: "answer", text: entry.value.trim() });
+        }, field(prompt, entry)));
+      }
+      return;
+    }
+    if (round.kind === "heads") {
+      const mine = round.reveal?.[uid] ?? round.solved?.[uid];
+      if (mine) privateGame.append(node("p", label(`You were ${mine[0]}`, `你是 ${mine[1]}`), "private-prompt"));
+      else privateGame.append(node("p", label("Your own identity is hidden. Ask yes/no questions on your turn.", "你的身份对你保密，轮到你时只能问是非题。"), "muted"));
+      const list = node("ul", undefined, "game-list identity-list");
+      for (const [other, identity] of Object.entries(card.others ?? {})) {
+        const item = node("li");
+        item.append(node("strong", round.players[other]?.name ?? "Player"), node("span", ` · ${lang === "zh" ? identity[1] : identity[0]}${lang === "zh" ? "" : identity[1] && identity[1] !== identity[0] ? " / " + identity[1] : ""}`));
+        if (round.solved?.[other]) item.dataset.done = "";
+        list.append(item);
+      }
+      privateGame.append(node("p", label("Everyone else is…", "其他人的身份："), "muted"), list);
+      return;
+    }
     if (round.game === "imposter") {
       if (round.stage === "clues") {
         if (locked || round.clues?.[uid]) waiting("Clue submitted · 已提交线索");

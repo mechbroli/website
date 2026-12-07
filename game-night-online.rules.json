@@ -109,7 +109,7 @@
             ".validate": false
           },
           "round": {
-            ".validate": "newData.hasChildren(['id', 'game']) && newData.child('id').val().matches(/^[a-f0-9-]{36}$/) && (newData.child('game').val() === 'imposter' || ((newData.child('game').val() === 'crops' || newData.child('game').val() === 'codenames' || newData.child('game').val() === 'charades' || newData.child('game').val() === 'whispers' || newData.child('game').val() === 'translation') && newData.hasChildren(['tick','stage','players'])) || (newData.child('kind').val() === 'table' && newData.hasChildren(['tick','stage'])))"
+            ".validate": "newData.hasChildren(['id', 'game']) && newData.child('id').val().matches(/^[a-f0-9-]{36}$/) && (newData.child('game').val() === 'imposter' || ((newData.child('game').val() === 'crops' || newData.child('game').val() === 'codenames' || newData.child('game').val() === 'charades' || newData.child('game').val() === 'whispers' || newData.child('game').val() === 'translation' || newData.child('game').val() === 'herd' || newData.child('game').val() === 'match' || newData.child('game').val() === 'who' || newData.child('game').val() === 'trivia' || newData.child('game').val() === 'heads') && newData.hasChildren(['tick','stage','players'])) || (newData.child('kind').val() === 'table' && newData.hasChildren(['tick','stage'])))"
           },
           "mystery": {
             ".validate": "newData.hasChildren(['id','story','stage','names','vote','clues'])"
@@ -119,6 +119,35 @@
           },
           "sessionId": {
             ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/) && (!data.exists() || newData.val() === data.val())"
+          },
+          "people": {
+            "$uid": {
+              ".validate": "newData.hasChildren(['name','teamId'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+              },
+              "teamId": {
+                ".validate": "newData.isString() && newData.val().length <= 64"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "letters": {
+            ".validate": "newData.hasChildren(['enabled','anonymous','limit'])",
+            "enabled": {
+              ".validate": "newData.isBoolean()"
+            },
+            "anonymous": {
+              ".validate": "newData.val() === 'choice' || newData.val() === 'always' || newData.val() === 'never'"
+            },
+            "limit": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99 && newData.val() % 1 === 0"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "roster": {
@@ -261,7 +290,7 @@
               ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 200000"
             },
             "kind": {
-              ".validate": "newData.isString() && newData.val().matches(/^(clue|suspect|pass|word|correct|guess|pot|defend|steal)$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^(clue|suspect|pass|word|correct|guess|pot|defend|steal|answer)$/)"
             },
             "text": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"
@@ -313,6 +342,40 @@
             ".read": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists()",
             ".write": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists() && root.child('gameNightRooms').child($code).child('roster').child($uid).child('online').val() === true && !root.child('gameNightRooms').child($code).child('scoreboard').child('round').exists() && !root.child('gameNightRooms').child($code).child('cleanupClaim').exists()",
             ".validate": "newData.isString() && root.child('gameNightRooms').child($code).child('roster').child(newData.val()).child('online').val() === true && root.child('gameNightRooms').child($code).child('roster').child($uid).child('teamId').val() === root.child('gameNightRooms').child($code).child('roster').child(newData.val()).child('teamId').val()"
+          }
+        },
+        "outbox": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists()",
+            "$letter": {
+              ".write": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists() && root.child('gameNightRooms').child($code).child('roster').child($uid).child('online').val() === true && root.child('gameNightRooms').child($code).child('scoreboard').child('letters').child('enabled').val() !== false && !root.child('gameNightRooms').child($code).child('cleanupClaim').exists() && !data.exists() && newData.exists() && $letter.matches(/^[a-f0-9-]{36}$/)",
+              ".validate": "newData.hasChildren(['to','text','sentAt'])",
+              "to": {
+                ".validate": "newData.isString() && (newData.val() === 'all' || (newData.val() !== $uid && root.child('gameNightRooms').child($code).child('roster').child(newData.val()).child('online').val() === true))"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+              },
+              "anonymous": {
+                ".validate": "newData.isBoolean()"
+              },
+              "sentAt": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "mail": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists()"
+          }
+        },
+        "letterStatus": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists()"
           }
         }
       },

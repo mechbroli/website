@@ -70,7 +70,8 @@
     <p id="join-status" class="status-line" role="status"></p>
 
     <div id="joined-room" hidden>
-      <section class="panel" aria-labelledby="joined-title">
+      <section class="panel room-header" aria-labelledby="joined-title">
+        <button type="button" class="secondary profile-button" data-page="profile" data-text="profile">Profile</button>
         <p id="joined-code" class="muted"></p>
         <p id="joined-phase" class="room-phase" aria-live="polite"></p>
         <h1 id="joined-title"></h1>
@@ -79,10 +80,11 @@
 
       <nav class="player-nav" aria-label="Room sections">
         <button type="button" data-page="play" data-text="play">Play</button>
-        <button type="button" data-page="rules" data-text="rules">Rules</button>
+        <button type="button" data-page="scores" data-text="scores">Scores</button>
+        <button type="button" data-page="letters" id="letters-tab"><span data-text="letters">Letters</span><span class="tab-badge" id="letters-badge" hidden></span></button>
         <button type="button" data-page="evidence" data-text="evidence" id="evidence-tab" hidden>Evidence</button>
         <button type="button" data-page="notes" data-text="my-notes">My Notes</button>
-        <button type="button" data-page="profile" data-text="profile">Profile</button>
+        <button type="button" data-page="rules" data-text="rules">Rules</button>
       </nav>
       <button type="button" id="action-notice" class="secondary" hidden></button>
       <p id="player-status" class="status-line" role="status"></p>
@@ -102,6 +104,23 @@
       </section>
       </div>
       <section class="panel" data-screen="rules" id="rules-panel" hidden></section>
+      <section class="panel" data-screen="scores" id="scores-panel" aria-labelledby="scores-heading" hidden>
+        <h2 id="scores-heading" data-text="scores">Scores</h2>
+        <ol id="scores-list" class="scores-list"></ol>
+      </section>
+      <section class="panel" data-screen="letters" id="letters-panel" aria-labelledby="letters-heading" hidden>
+        <h2 id="letters-heading" data-text="letters">Letters</h2>
+        <p id="letters-rules" class="muted"></p>
+        <form id="letter-form" class="letter-form">
+          <label><span data-text="letter-to">To</span> <select id="letter-to"></select></label>
+          <label><span data-text="letter-text">Your note</span> <textarea id="letter-text" maxlength="280" rows="4" required></textarea></label>
+          <label id="letter-anonymous-field" class="check-row"><input id="letter-anonymous" type="checkbox"> <span data-text="letter-anonymous">Send anonymously</span></label>
+          <button type="submit" id="letter-send" data-text="letter-send">Pass the note</button>
+        </form>
+        <p id="letter-status" class="muted" role="status"></p>
+        <h3 data-text="letters-received">Received</h3>
+        <ul id="letters-inbox" class="letters-inbox"></ul>
+      </section>
       <div data-screen="evidence" hidden><section class="panel" id="public-mystery" hidden></section></div>
       <section class="panel" data-screen="notes" id="notes-panel" hidden>
         <label id="notes-label" for="player-notes" data-text="my-notes">My Notes</label>

@@ -46,7 +46,7 @@ const names = {
   Imposter: "内鬼", Detective: "侦探", Civilian: "平民", "Clue-giver": "提示者", Guesser: "猜词者",
   Spectator: "观众", Actor: "表演者", Performer: "表演者", "Team captain": "队长", Teammate: "队友",
   "Waiting guesser": "候场猜词者", "Final guesser": "最后一位猜题者", "Relay player": "接力玩家",
-  Speech: "说话", Movement: "动作", Interaction: "互动"
+  Speech: "说话", Movement: "动作", Interaction: "互动", Guest: "嘉宾", Player: "玩家"
 };
 export const roleText = (name, language) => language === "zh" ? names[name] ?? name : name;
 

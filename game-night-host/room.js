@@ -209,3 +209,10 @@ export async function savePlayerData(code, kind, value) {
 export async function nominateLeader(code, uid) {
   return savePlayerData(code, "nominations", uid || null);
 }
+
+export async function sendLetter(code, letter) {
+  const { uid } = await connect();
+  const id = crypto.randomUUID();
+  await set(child(roomRef(code), `outbox/${uid}/${id}`), { ...letter, sentAt: serverTimestamp() });
+  return id;
+}
