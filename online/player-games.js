@@ -17,7 +17,10 @@ export function createPlayerGames(reportError) {
     const round = previousSession?.scoreboard?.round;
     if (previousSession && round) send(previousSession, round, { kind });
   });
-  privateGame.before(secretCard.reopen);
+  // Tapping the word on the card panel opens it full screen again.
+  privateGame.addEventListener("click", (event) => {
+    if (event.target.closest(".private-prompt")) secretCard.open();
+  });
   const publicMystery = byId("public-mystery");
   const privateMystery = byId("mystery-phone");
   let mysteryDisplay;

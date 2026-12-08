@@ -83,9 +83,17 @@ export function createSecretCard(act) {
   const actions = node("div", undefined, "secret-actions");
   overlay.append(role, face, cover, actions);
   document.body.append(overlay);
-  const reopen = node("button", "", "secondary secret-reopen");
+  const hint = node("p", "", "secret-hint");
+  overlay.append(hint);
+  // Pinned above the tab bar on every tab while this phone has a secret, so a closed card is one tap away.
+  const reopen = node("button", "", "secret-reopen");
   reopen.type = "button";
   reopen.hidden = true;
+  document.body.append(reopen);
+  const showReopen = (visible) => {
+    reopen.hidden = !visible;
+    document.body.classList.toggle("has-secret", visible);
+  };
   let current = null;
   let dismissed = null;
   let covered = false;
@@ -94,7 +102,7 @@ export function createSecretCard(act) {
     dismissed = current?.key ?? null;
     overlay.hidden = true;
     document.body.classList.remove("secret-open");
-    reopen.hidden = !current;
+    showReopen(Boolean(current));
     reopen.focus?.();
   };
   const setCovered = (value) => {
@@ -130,7 +138,7 @@ export function createSecretCard(act) {
     const hide = node("button", label("Hide", "遮住"), "secondary");
     hide.type = "button";
     hide.addEventListener("click", () => setCovered(true));
-    const done = node("button", label("Got it", "知道了"), "secondary");
+    const done = node("button", label("Close", "关闭"), "secondary");
     done.type = "button";
     done.addEventListener("click", close);
     actions.append(hide, done);
@@ -138,24 +146,29 @@ export function createSecretCard(act) {
     const opening = overlay.hidden;
     overlay.hidden = false;
     document.body.classList.add("secret-open");
-    reopen.hidden = true;
+    showReopen(false);
+    hint.textContent = label("Closed cards come back from the gold button at the bottom.", "关闭后，点底部的金色按钮可以再次打开。");
     if (focus || opening) done.focus();
   }
 
   return {
     reopen,
+    open() {
+      dismissed = null;
+      if (current) show(current, true);
+    },
     update(session) {
       const secret = describeSecret(session);
       const changed = secret?.key !== current?.key;
       current = secret;
-      reopen.textContent = label("Show my secret card", "查看我的秘密卡片");
+      reopen.textContent = label("🀄 Show my card", "🀄 查看我的卡片");
       if (!secret) {
         overlay.hidden = true;
         document.body.classList.remove("secret-open");
-        reopen.hidden = true;
+        showReopen(false);
         return;
       }
-      if (secret.key === dismissed) { reopen.hidden = false; return; }
+      if (secret.key === dismissed) { showReopen(true); return; }
       if (changed || !overlay.hidden) show(secret, false);
     }
   };
