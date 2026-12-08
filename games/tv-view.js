@@ -1,5 +1,6 @@
 // The TV: a full-screen show for the whole room. It reads only the public scoreboard.
 import { catalog, localText } from "./catalog.js";
+import { matchScores } from "./online-games.js";
 import { node } from "./profile.js";
 import { bubble, bubbleRow, renderPublicGame, renderPublicMystery, setProfiles, showTimer } from "./game-view.js";
 
@@ -51,7 +52,9 @@ function turnStrip(round, reveal) {
   return strip;
 }
 
-function lobby(main, scoreboard, code) {
+function lobby(target, scoreboard, code) {
+  const main = node("div", undefined, "tv-lobby-row");
+  target.append(main);
   const join = node("section", undefined, "tv-join");
   const url = new URL("../online/", location.href);
   join.append(node("p", "Join on your phone · 用手机加入", "tv-kicker"), codeTiles(code),
@@ -281,6 +284,36 @@ function voteBubbles(section, round) {
     .map(([uid, total]) => [uid, nameIn(round, uid), `${total} vote${total === 1 ? "" : "s"} · ${total} 票`]));
 }
 
+function gameStrip(scoreboard) {
+  const game = scoreboard.round?.game ?? scoreboard.match?.game;
+  if (!game) return null;
+  const scores = matchScores(scoreboard);
+  const strip = node("div", undefined, "tv-game-scores");
+  strip.append(node("span", `This game · 本局`, "tv-game-label"));
+  for (const [id, team] of Object.entries(scoreboard.teams ?? {}).sort(([, a], [, b]) => a.order - b.order)) {
+    strip.append(node("span", `${team.name} ${scores[id] ?? 0}`, "tv-game-score"));
+  }
+  return strip;
+}
+
+function resultBanner(scoreboard) {
+  const result = scoreboard.lastResult;
+  if (!result || scoreboard.round || scoreboard.match || Date.now() - (result.at ?? 0) > 30 * 60000) return null;
+  const game = catalog[result.game];
+  const banner = node("section", undefined, "tv-result");
+  const winners = Object.entries(result.awards ?? {}).sort((a, b) => b[1] - a[1]);
+  banner.append(node("p", game ? `${game.names[1]} · ${game.names[0]}` : result.game, "tv-kicker"));
+  if (winners.length) {
+    const names = winners.map(([team]) => scoreboard.teams?.[team]?.name ?? "Team");
+    const tie = winners.length > 1 && !scoreboard.scoring?.placings;
+    banner.append(node("p", tie ? `${names.join(" & ")} tie! · 平局！` : `${names[0]} wins! · 获胜！`, "tv-result-title"));
+    banner.append(node("p", winners.map(([team, points]) => `${scoreboard.teams?.[team]?.name ?? "Team"} +${points}`).join("   "), "tv-sub"));
+  } else banner.append(node("p", "No winner this time · 本局无人获胜", "tv-result-title"));
+  const scores = Object.entries(result.scores ?? {});
+  if (scores.length) banner.append(node("p", `Game score · 本局比分: ${scores.map(([team, points]) => `${scoreboard.teams?.[team]?.name ?? "Team"} ${points}`).join(" · ")}`, "tv-sub"));
+  return banner;
+}
+
 function scoreStrip(scoreboard) {
   const strip = node("footer", undefined, "tv-scores");
   for (const [, team] of Object.entries(scoreboard.teams ?? {}).sort(([, a], [, b]) => a.order - b.order)) {
@@ -315,8 +348,29 @@ export function renderTV(target, scoreboard, code, profiles) {
   const main = node("main", undefined, "tv-main");
   shell.dataset.state = round ? (round.intro ? "intro" : round.kind ?? round.game) : mystery ? "mystery" : "lobby";
 
+  const banner = !round ? resultBanner(scoreboard) : null;
+  if (banner) main.append(banner);
   if (!round && !mystery) lobby(main, scoreboard, code);
-  else if (!round && mystery) {
+  else if (!round && mystery?.stage === "playing" && mystery.tvRecap !== false && Object.keys(mystery.reports ?? {}).length) {
+    // After each Mystery Night game, show what evidence the room recovered.
+    const latest = Object.values(mystery.reports).sort((a, b) => b.number - a.number)[0];
+    const recap = node("section", undefined, "tv-recap");
+    const game = catalog[latest.gameId];
+    const lost = latest.destroyed ?? latest.success ?? 0;
+    recap.append(node("p", `Round ${latest.number} evidence · 第 ${latest.number} 局线索${game ? ` · ${game.names[1]} · ${game.names[0]}` : ""}`, "tv-kicker"));
+    if (latest.clues?.length) {
+      const list = node("ul", undefined, "tv-clues");
+      latest.clues.forEach((clue) => {
+        const item = node("li");
+        both(clue).forEach((line, index) => item.append(node("p", line, index ? "tv-line-second" : "tv-line-main")));
+        list.append(item);
+      });
+      recap.append(list);
+    } else recap.append(node("p", "No evidence recovered this round · 本局没有获得线索", "tv-result-title"));
+    recap.append(node("p", lost ? `${lost} clue${lost === 1 ? " was" : "s were"} destroyed by secret tasks · ${lost} 条线索被秘密任务销毁` : "No clues were destroyed · 没有线索被销毁", "tv-sub"),
+      node("p", "Every clue is saved on your phone's Evidence tab · 所有线索都保存在手机的“线索”页", "tv-sub"));
+    main.append(recap);
+  } else if (!round && mystery) {
     const holder = node("section", undefined, "tv-mystery");
     renderPublicMystery(holder, mystery);
     if (mystery.stage === "briefing") holder.append(node("p", "Check your phone for your secret role · 请在手机上查看你的秘密身份", "tv-kicker"));
@@ -337,7 +391,10 @@ export function renderTV(target, scoreboard, code, profiles) {
     }
     if (round.winner) main.append(node("p", `${scoreboard.teams?.[round.winner]?.name ?? "Team"} wins! · 获胜！`, "tv-winner"));
   }
-  shell.append(top, main, scoreStrip(scoreboard));
+  const gameScores = gameStrip(scoreboard);
+  shell.append(top, main);
+  if (gameScores) shell.append(gameScores);
+  shell.append(scoreStrip(scoreboard));
   target.replaceChildren(shell);
   showTimer();
 }

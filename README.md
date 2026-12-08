@@ -51,3 +51,12 @@ Deploy the optional job only if the Firebase project supports scheduled Cloud Fu
 - **Profile:** tap your bubble at the top of the phone. Bubble, language and colours, and team requests are in collapsible sections.
 - **Codenames nominations** only appear when the host has Codenames selected as the next game.
 - **Firebase rules:** republish `game-night-online.rules.json` for this release. Profiles are now readable by anyone with the room code so the TV can show bubbles.
+
+## What's new: game scores, secret cards and mystery clues
+
+- **Game score and night points:** each game keeps its own score, shown as **This game** on the TV and phones. When it ends, use **Finish game and award night points** on the host page. The winning team gets 1 night point, and if teams tie, every tied team gets the point. Use **Close this round, keep the game score going** to play another round of the same game. **Night scoring** on the host page can switch to placings (3/2/1 points); winner-only is the default. The TV announces the winner for 30 minutes.
+- **Secret cards on phones:** any player with a secret word, prompt, song, role or mission sees it full screen. **Got it** closes it, **Hide** covers it until tapped, and **Pass** draws a new card when passes are allowed. **Show my secret card** reopens it.
+- **Passes:** Lost in Translation, Charades and Blind Karaoke have a passes setting on the host page (none, 1, 2, 3 or unlimited; 2 by default).
+- **Letter limit per game or per night:** in **Secret letters**, choose whether the limit refills after each game.
+- **Mystery clues written in advance:** in the Mystery Night lineup, type each game's clues under it. They fill in the evidence when the game starts and move with the game if you reorder. Phones keep every recovered clue under **Evidence**, and the TV shows the clues recovered after each round. Untick **Show recovered clues on the TV** to turn that off.
+- **Firebase rules:** republish `game-night-online.rules.json` for this release.

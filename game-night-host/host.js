@@ -426,6 +426,7 @@ function render(current) {
     ? `${onlineCount} joined · ${teams.length} teams`
     : "Loading players… · 正在加载…";
   renderLetterSettings(scoreboard);
+  renderScoringSettings(scoreboard);
   assignGuests();
   handleActions();
   handleLetters();
@@ -464,6 +465,11 @@ async function handleLetters() {
   }
 }
 
+function renderScoringSettings(scoreboard) {
+  if (document.activeElement?.closest("#scoring-settings")) return;
+  byId("scoring-mode").value = scoreboard.scoring?.placings ? "placings" : "winner";
+}
+
 function renderLetterSettings(scoreboard) {
   const rules = letterRules(scoreboard);
   const sent = Object.values(room.letterStatus ?? {}).reduce((total, entry) => total + (entry.sent ?? 0), 0);
@@ -474,6 +480,7 @@ function renderLetterSettings(scoreboard) {
   byId("letters-enabled").value = rules.enabled ? "on" : "off";
   byId("letters-anonymous").value = rules.anonymous;
   byId("letters-limit").value = rules.limit;
+  byId("letters-per").value = rules.per;
   byId("letters-summary").textContent = `${sent} letter${sent === 1 ? "" : "s"} passed so far · 已传 ${sent} 张纸条`;
 }
 
@@ -538,11 +545,17 @@ onSubmit("create-room", async () => {
   openRoom(await createRoom(title, mode, byId("custom-code").value));
 });
 
+onSubmit("scoring-settings", async () => {
+  const placings = byId("scoring-mode").value === "placings";
+  await changeRoom(roomCode, (current) => { current.scoreboard.scoring = { placings }; });
+});
+
 onSubmit("letter-settings", async () => {
   const settings = {
     enabled: byId("letters-enabled").value === "on",
     anonymous: byId("letters-anonymous").value,
-    limit: byId("letters-limit").valueAsNumber || 0
+    limit: byId("letters-limit").valueAsNumber || 0,
+    per: byId("letters-per").value
   };
   lettersKey = undefined;
   await changeRoom(roomCode, (current) => saveLetterRules(current, settings));

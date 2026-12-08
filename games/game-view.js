@@ -93,6 +93,8 @@ function teamName(scoreboard, id) {
   return scoreboard.teams?.[id]?.name ?? "Team";
 }
 
+const passText = (round) => round.passLimit < 0 ? "∞" : round.passLimit ?? 2;
+
 function roundName(round, id) {
   return round.players?.[id]?.name ?? "Player";
 }
@@ -190,7 +192,7 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
       const timer = node("strong", "", "game-timer");
       timer.dataset.deadline = round.deadline;
       target.append(timer);
-      target.append(node("p", t(`${round.passed}/2 passes used`, `已跳过 ${round.passed}/2 次`)));
+      target.append(node("p", t(`${round.passed}/${passText(round)} passes used`, `已跳过 ${round.passed}/${passText(round)} 次`)));
     }
     addItems(target, Object.entries(round.teams).map(([side, id]) => `${teamName(scoreboard, id)} · ${round.points[side]}`));
     showTimer();
@@ -217,7 +219,7 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
     const timer = node("strong", "", "game-timer");
     timer.dataset.deadline = round.deadline;
     if (round.stage !== "complete") target.append(timer);
-    target.append(node("p", `${teamName(scoreboard, round.team)} · ${round.mode === "relay" ? "Relay" : "Classic"} · ${round.correct} correct · ${round.passed}/2 passes`));
+    target.append(node("p", `${teamName(scoreboard, round.team)} · ${round.mode === "relay" ? "Relay" : "Classic"} · ${round.correct} correct · ${round.passed}/${passText(round)} passes`));
     if (round.stage !== "complete") {
       target.append(node("p", `Acting · ${roundName(round, round.actor)}`));
       if (round.mode === "relay") target.append(node("p", `Guessing · ${roundName(round, round.lineup[round.step])}`));
@@ -261,12 +263,14 @@ export function renderPublicMystery(target, mystery, lang) {
   target.append(node("h2", t("The Mystery", "推理之夜")), node("p", displayText(mystery.story, lang), "story"));
   const reports = Object.values(mystery.reports ?? {}).sort((a, b) => a.number - b.number);
   if (lang && !reports.length) target.append(node("p", t("Recovered clues will appear here after each game.", "每局结束后，获得的线索会出现在这里。"), "muted"));
-  for (const { game, gameId, number: order, success, clues } of reports) {
+  for (const { game, gameId, number: order, success, destroyed, clues } of reports) {
     const report = node("details", undefined, "mystery-report");
     report.open = order === reports.length;
     const title = gameId ? gameName(gameId, lang) : game;
-    report.append(node("summary", t(`Game ${order} · ${title} · ${success} secret task${success === 1 ? "" : "s"} completed`,
-      `第 ${order} 局 · ${title} · 完成了 ${success} 项秘密任务`)));
+    const found = clues?.length ?? 0;
+    const lost = destroyed ?? success;
+    report.append(node("summary", t(`Round ${order} · ${title}: ${found} clue${found === 1 ? "" : "s"} recovered${lost ? `, ${lost} destroyed by secret tasks` : ""}`,
+      `第 ${order} 局 · ${title}：获得 ${found} 条线索${lost ? `，${lost} 条被秘密任务销毁` : ""}`)));
     if (clues) {
       const list = node("ul", undefined, "game-list evidence-list");
       clues.forEach((clue) => list.append(node("li", displayText(clue, lang))));

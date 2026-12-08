@@ -8,6 +8,8 @@ import { select, showTimer } from "../games/game-view.js";
 import { createExperience, label, translatePage } from "./experience.js";
 import { appearanceControls, bilingual, preferences, roleText, savedValue, storeValue } from "./preferences.js";
 import { createLetters } from "./letters-phone.js";
+import { matchScores } from "../games/online-games.js";
+import { gameName } from "../games/catalog.js";
 
 const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -99,6 +101,14 @@ function renderScores(session) {
     return card;
   });
   byId("joined-scores").replaceChildren(...cards);
+  const game = scoreboard.round?.game ?? scoreboard.match?.game;
+  const thisGame = matchScores(scoreboard);
+  byId("game-score-heading").hidden = byId("game-score-list").hidden = !game;
+  if (game) {
+    byId("game-score-heading").textContent = label(`This game · ${gameName(game, "en")}`, `本局 · ${gameName(game, "zh")}`);
+    byId("game-score-list").replaceChildren(...orderedTeams(scoreboard).map(([id, { name }]) => element("li", `${name} ${thisGame[id] ?? 0}`)));
+  }
+  byId("night-score-heading").textContent = label("Tonight", "今晚总分");
   const ranked = orderedTeams(scoreboard).sort(([, a], [, b]) => b.score - a.score);
   byId("scores-list").replaceChildren(...ranked.map(([id, { name, score }], index) => {
     const row = element("li", undefined, "score-row");
@@ -261,7 +271,10 @@ function openRoom(code, player) {
     }, playerError),
     watchPlayerCard(code, player.uid, (value) => {
       session.card = value;
-      if (active === session && session.scoreboard && !session.inBriefing) renderRole(session);
+      if (active === session && session.scoreboard && !session.inBriefing) {
+        renderRole(session);
+        renderGames(session);
+      }
     }, playerError),
     watchRoomDetail(code, "profiles", (value) => {
       if (active !== session) return;

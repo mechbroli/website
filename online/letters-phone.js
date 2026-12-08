@@ -1,6 +1,6 @@
 // Phone side of secret letters: write a note to one player or everyone, and read the notes you've received.
 import { sendLetter } from "../game-night-host/room.js";
-import { letterRules } from "../games/letters.js";
+import { letterRules, lettersUsed } from "../games/letters.js";
 import { node } from "../games/profile.js";
 import { label } from "./experience.js";
 import { savedValue, storeValue } from "./preferences.js";
@@ -40,7 +40,7 @@ export function createLetters() {
 
   function remaining(session, rules) {
     if (!rules.limit) return Infinity;
-    return Math.max(0, rules.limit - (session.letterStatus?.sent ?? 0));
+    return Math.max(0, rules.limit - lettersUsed(session.scoreboard, session.letterStatus));
   }
 
   function render(session) {
@@ -49,7 +49,9 @@ export function createLetters() {
     const left = remaining(session, rules);
     byId("letters-tab").hidden = !rules.enabled && !Object.keys(session.mail ?? {}).length;
     byId("letters-rules").textContent = !rules.enabled ? label("The host has switched letters off.", "主持人已关闭纸条功能。")
-      : rules.limit ? label(`${left} of ${rules.limit} letters left. Delivered while the host's page is open.`, `还可以传 ${left}/${rules.limit} 张纸条。主持人页面打开时送达。`)
+      : rules.limit ? (rules.per === "game"
+        ? label(`${left} of ${rules.limit} letters left this game. They refill after each game.`, `本局还可以传 ${left}/${rules.limit} 张纸条，每局结束后补满。`)
+        : label(`${left} of ${rules.limit} letters left tonight.`, `今晚还可以传 ${left}/${rules.limit} 张纸条。`))
       : label("Unlimited letters. Delivered while the host's page is open.", "纸条不限量。主持人页面打开时送达。");
     const people = Object.entries(session.roster ?? {}).filter(([uid, player]) => uid !== session.uid && player.online)
       .sort(([, a], [, b]) => a.name.localeCompare(b.name));

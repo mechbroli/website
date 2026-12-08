@@ -137,6 +137,7 @@ function startActing(room, round, secret, options, seed, now) {
   }
   round.team = team;
   round.mode = options.mode;
+  round.passLimit = passLimit(options);
   if (round.game === "charades") {
     const actor = players.includes(options.actor) ? options.actor : players[0];
     Object.assign(round, { actor, lineup: players.filter((uid) => uid !== actor), step: 0, stage: "acting",
@@ -193,7 +194,7 @@ function startTranslation(room, round, secret, options, seed, now) {
     return "Choose two different teams for Head-to-head.";
   }
   Object.assign(round, { stage: "playing", lead: options.lead, mode: options.mode, passed: 0, cardNumber: 0,
-    teams: { first: options.team }, points: { first: 0 } });
+    teams: { first: options.team }, points: { first: 0 }, passLimit: passLimit(options) });
   if (options.mode === "timed") round.deadline = now + 60000;
   else {
     round.teams.second = options.otherTeam;
@@ -227,6 +228,13 @@ function drawTranslation(room, round, secret) {
   round.source = source;
   room.gameCards[round.lead] = { id: round.id, role: "Clue-giver", prompt: [prompt] };
 }
+
+// Passes per turn, set by the host: a number, or -1 for unlimited. Older rounds default to 2.
+export function canPass(round) {
+  const limit = Number.isInteger(round?.passLimit) ? round.passLimit : 2;
+  return limit < 0 || (round.passed ?? 0) < limit;
+}
+const passLimit = (options) => Number.isInteger(options?.passes) && options.passes >= -1 && options.passes <= 9 ? options.passes : 2;
 
 // ---- Question games: everyone answers on their phone, the TV reveals the answers together ----
 export const answerGames = new Set(["herd", "match", "who", "trivia"]);
@@ -407,6 +415,9 @@ export function startGame(room, { id, game, options, seed, now, evidence, taskOr
   if (mystery?.lineup && mystery.stage === "playing" && upcomingGame(mystery) !== game) return "Start the next game from the mystery lineup.";
   const players = activePlayers(room);
   if (interactiveGames.has(game) && Object.keys(players).length < 2) return "Wait for at least two players to join and be assigned.";
+  if (room.scoreboard.match && room.scoreboard.match.game !== game) {
+    return `Finish ${games[room.scoreboard.match.game]?.split(" · ")[0] ?? "the last game"} first: award its night point or discard its score.`;
+  }
   const round = { id, game, tick: 0, players, intro: true };
   const secret = {};
   room.gameCards = {};
@@ -461,9 +472,13 @@ export function canProcess(round, uid, action, now) {
       && (action.kind === "pass" || (action.kind === "word" && Number.isInteger(action.index)
         && action.index >= 0 && action.index < round.words.length && !round.opened?.["c" + action.index]));
   }
+  if (round.game === "translation") {
+    return round.stage === "playing" && uid === round.lead && action.kind === "pass" && canPass(round)
+      && (!round.deadline || now <= round.deadline);
+  }
   if (round.game === "charades") {
     if (now > round.deadline) return false;
-    if (uid === round.actor) return action.kind === "correct" || (action.kind === "pass" && round.passed < 2);
+    if (uid === round.actor) return action.kind === "correct" || (action.kind === "pass" && canPass(round));
     return action.kind === "guess" && action.text?.trim()
       && (round.mode === "classic" ? round.lineup.includes(uid) : uid === round.lineup[round.step]);
   }
@@ -533,6 +548,13 @@ export function processActions(room, id, now) {
   }
   if (round.kind === "party") {
     processParty(room, round, entries);
+    return;
+  }
+  if (round.game === "translation") {
+    round.passed += 1;
+    drawTranslation(room, round, room.roundSecret);
+    round.tick += 1;
+    delete room.inbox;
     return;
   }
   if (round.kind === "answers") {
@@ -700,7 +722,7 @@ export function controlGame(room, id, action, value, now) {
     else if (action === "translationPoint" && Object.hasOwn(round.points, value)) {
       round.points[value] += 1;
       drawTranslation(room, round, room.roundSecret);
-    } else if (action === "translationPass" && (!round.deadline || round.passed < 2)) {
+    } else if (action === "translationPass" && canPass(round)) {
       round.passed += 1;
       drawTranslation(room, round, room.roundSecret);
     } else return "That move isn’t available.";
@@ -721,7 +743,7 @@ export function controlGame(room, id, action, value, now) {
     round.solution = { word: room.roundSecret.word, imposters: room.roundSecret.imposters };
     completeRound(round);
   } else if (action === "markCharade" && round.game === "charades" && round.stage === "acting" &&
-      now <= round.deadline && (value === "correct" || (value === "pass" && round.passed < 2))) {
+      now <= round.deadline && (value === "correct" || (value === "pass" && canPass(round)))) {
     applyCharadeAction(room, round, { kind: value });
   } else if (action === "finishCharades" && round.game === "charades" && round.stage === "acting") {
     completeRound(round);
@@ -737,41 +759,86 @@ export function controlGame(room, id, action, value, now) {
   delete room.inbox;
 }
 
-export function closeGame(room, id, successful, recordPoints) {
-  const round = room.scoreboard.round;
-  if (round?.id !== id) return "The game is already closed.";
-  let earned = null;
-  if (round.kind === "answers") earned = addPoints({ ...(round.total ?? {}) }, round.stage === "revealed" ? round.points : {});
-  if (round.kind === "party") earned = { ...(round.tally ?? {}) };
+// Points scored inside the current game, by team. Shown live on the TV and phones.
+export function liveScores(round) {
+  if (!round) return {};
+  if (round.kind === "answers") return addPoints({ ...(round.total ?? {}) }, round.stage === "revealed" ? round.points : {});
+  if (round.kind === "party") return { ...(round.tally ?? {}) };
   if (round.kind === "heads") {
-    earned = {};
-    for (const uid of Object.keys(round.solved ?? {})) addPoints(earned, { [round.players[uid]?.teamId]: 1 });
+    const solved = {};
+    for (const uid of Object.keys(round.solved ?? {})) addPoints(solved, { [round.players[uid]?.teamId]: 1 });
+    return solved;
   }
-  for (const [team, amount] of Object.entries(earned ?? {})) {
-    if (!amount || !room.scoreboard.teams?.[team]) continue;
-    const error = recordPoints(room, { id: id + "-" + team, teamId: team, amount, reason: games[round.game].split(" · ")[0] });
+  if ((round.game === "charades" || round.game === "whispers") && round.team) return round.correct ? { [round.team]: round.correct } : {};
+  if (round.game === "translation" && round.points && round.teams) {
+    return Object.fromEntries(Object.entries(round.points).filter(([, points]) => points).map(([side, points]) => [round.teams[side], points]));
+  }
+  if (round.winner && typeof round.winner === "string") return { [round.winner]: 1 };
+  return {};
+}
+
+// The game's running score: rounds of the same game add up until the host finishes the game.
+export function matchScores(scoreboard) {
+  const round = scoreboard.round;
+  const match = scoreboard.match;
+  const carried = match && (!round || match.game === round.game) ? { ...(match.scores ?? {}) } : {};
+  return addPoints(carried, liveScores(round));
+}
+
+export function topTeams(scores, teams) {
+  const entries = Object.entries(scores).filter(([team, points]) => teams?.[team] && points > 0);
+  const best = Math.max(0, ...entries.map(([, points]) => points));
+  return best ? entries.filter(([, points]) => points === best).map(([team]) => team) : [];
+}
+
+// Night points for a finished game: winners get 1, or with placings each team scores by its place.
+function nightAwards(scoreboard, scores, winners) {
+  const awards = {};
+  if (!scoreboard.scoring?.placings) {
+    for (const team of winners) awards[team] = 1;
+    return awards;
+  }
+  const playing = Object.keys(scoreboard.teams ?? {});
+  const ranked = playing.map((team) => [team, winners.includes(team) ? Infinity : scores[team] ?? 0]).sort((a, b) => b[1] - a[1]);
+  let place = 0;
+  ranked.forEach(([team, value], index) => {
+    if (index === 0 || value !== ranked[index - 1][1]) place = index;
+    const points = playing.length - place;
+    if (points > 0 && (value > 0 || winners.includes(team))) awards[team] = points;
+  });
+  return awards;
+}
+
+export function finishMatch(room, winners, recordPoints, id = crypto.randomUUID()) {
+  const scoreboard = room.scoreboard;
+  const game = scoreboard.match?.game;
+  if (!game) return "There's no game score to award.";
+  const scores = scoreboard.match.scores ?? {};
+  const awards = nightAwards(scoreboard, scores, winners.filter((team) => scoreboard.teams?.[team]));
+  const name = games[game]?.split(" · ")[0] ?? game;
+  for (const [team, amount] of Object.entries(awards)) {
+    const error = recordPoints(room, { id: `${id}-${team}`, teamId: team, amount, reason: `${name} win` });
     if (error) return error;
   }
-  if (round.stage === "complete") {
-    const amount = round.game === "charades" || round.game === "whispers" ? round.correct : round.winner ? 1 : 0;
-    const teamId = round.team ?? round.winner;
-    if (amount) {
-      const error = recordPoints(room, { id, teamId, amount, reason: games[round.game].split(" · ")[0] });
-      if (error) return error;
-    }
-  }
-  if (round.game === "translation") {
-    for (const [side, points] of Object.entries(round.points)) {
-      if (points) {
-        const error = recordPoints(room, { id: id + "-" + side, teamId: round.teams[side], amount: points, reason: "Lost in Translation" });
-        if (error) return error;
-      }
-    }
-  }
+  scoreboard.lastResult = { game, scores, awards, at: Date.now() };
+  delete scoreboard.match;
+}
+
+export function closeGame(room, id, successful, recordPoints, { finish = true, winners } = {}) {
+  const round = room.scoreboard.round;
+  if (round?.id !== id) return "The game is already closed.";
+  const scores = matchScores(room.scoreboard);
+  room.scoreboard.match = { game: round.game, scores, rounds: (room.scoreboard.match?.game === round.game ? room.scoreboard.match.rounds ?? 1 : 0) + 1 };
+  if (!Object.keys(scores).length) room.scoreboard.match.scores = {};
   resolveMissions(room, id, successful, games[round.game], round.game);
+  room.scoreboard.letterPeriod = (room.scoreboard.letterPeriod ?? 0) + 1;
   delete room.scoreboard.round;
   delete room.roundSecret;
   delete room.gameCards;
   delete room.inbox;
   delete room.imposter;
+  if (finish) {
+    const error = finishMatch(room, winners ?? topTeams(scores, room.scoreboard.teams), recordPoints, id);
+    if (error) return error;
+  }
 }

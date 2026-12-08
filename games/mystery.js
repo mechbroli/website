@@ -124,7 +124,8 @@ export function resolveMissions(room, id, successful, game, gameId) {
   const clues = [pending.main, ...pending.availableClues.slice(0, Math.max(0, pending.availableClues.length - types.length))].filter(Boolean);
   const mystery = room.scoreboard.mystery;
   mystery.reports ??= {};
-  const report = { game, gameId, success: types.length, number: Object.keys(mystery.reports).length + 1 };
+  const destroyed = Math.min(types.length, pending.availableClues.length);
+  const report = { game, gameId, success: types.length, destroyed, number: Object.keys(mystery.reports).length + 1, at: Date.now() };
   if (clues.length) report.clues = clues;
   mystery.reports[id] = report;
   if (types.length) {

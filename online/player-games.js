@@ -2,6 +2,8 @@ import { addItems, button, field, form, input, number, renderPublicGame, setProf
   renderPublicMystery, select, wordGrid } from "../games/game-view.js";
 import { node, playerBubble } from "../games/profile.js";
 import { localText } from "../games/catalog.js";
+import { canPass } from "../games/online-games.js";
+import { createSecretCard } from "./secret-card.js";
 import { bilingual, preferences, roleText } from "./preferences.js";
 import { label } from "./experience.js";
 import { savePlayerData } from "../game-night-host/room.js";
@@ -11,6 +13,11 @@ const byId = (id) => document.getElementById(id);
 export function createPlayerGames(reportError) {
   const publicGame = byId("public-game");
   const privateGame = byId("phone-controls");
+  const secretCard = createSecretCard((kind) => {
+    const round = previousSession?.scoreboard?.round;
+    if (previousSession && round) send(previousSession, round, { kind });
+  });
+  privateGame.before(secretCard.reopen);
   const publicMystery = byId("public-mystery");
   const privateMystery = byId("mystery-phone");
   let mysteryDisplay;
@@ -46,6 +53,7 @@ export function createPlayerGames(reportError) {
       renderPublicGame(publicGame, session.scoreboard, !privateBoard, language);
       renderGameControls(session, round);
     }
+    secretCard.update(session);
     const mysteryControlKey = JSON.stringify([mystery?.id, mystery?.stage, mystery?.vote, round?.id,
       session.mysteryCard, session.ballot, session.sendingBallot, language]);
     if (mysteryControlKey !== mysteryControls) {
@@ -302,7 +310,7 @@ export function createPlayerGames(reportError) {
     if (round.game === "charades") {
       if (uid === round.actor && !locked) {
         const correct = button(bilingual("Correct · 答对", preferences.language), () => push({ kind: "correct" }));
-        const pass = button(bilingual("Pass · 跳过", preferences.language), () => push({ kind: "pass" }), round.passed >= 2);
+        const pass = button(bilingual("Pass · 跳过", preferences.language), () => push({ kind: "pass" }), !canPass(round));
         correct.dataset.actingDeadline = pass.dataset.actingDeadline = round.deadline;
         privateGame.append(correct, pass);
       } else if (card.role === "Guesser" && !locked) {

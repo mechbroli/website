@@ -6,14 +6,22 @@ export function letterRules(scoreboard) {
   return {
     enabled: rules.enabled !== false,
     anonymous: ["choice", "always", "never"].includes(rules.anonymous) ? rules.anonymous : "choice",
-    limit: Number.isInteger(rules.limit) && rules.limit > 0 ? rules.limit : 0
+    limit: Number.isInteger(rules.limit) && rules.limit > 0 ? rules.limit : 0,
+    per: rules.per === "game" ? "game" : "night"
   };
 }
 
-export function saveLetterRules(room, { enabled, anonymous, limit }) {
+// Letters a player has sent that count against the limit: all night, or since the last game closed.
+export function lettersUsed(scoreboard, status) {
+  const rules = letterRules(scoreboard);
+  if (rules.per === "night") return status?.sent ?? 0;
+  return status?.period === (scoreboard?.letterPeriod ?? 0) ? status.periodSent ?? 0 : 0;
+}
+
+export function saveLetterRules(room, { enabled, anonymous, limit, per }) {
   if (!["choice", "always", "never"].includes(anonymous)) return "Choose how sender names are shown.";
   if (!Number.isInteger(limit) || limit < 0 || limit > 99) return "Enter a letter limit from 0 to 99, where 0 means unlimited.";
-  room.scoreboard.letters = { enabled: Boolean(enabled), anonymous, limit };
+  room.scoreboard.letters = { enabled: Boolean(enabled), anonymous, limit, per: per === "game" ? "game" : "night" };
 }
 
 export function pendingLetters(room) {
@@ -36,7 +44,9 @@ export function deliverLetters(room, now) {
     let problem = "";
     if (!rules.enabled) problem = "The host has switched letters off.";
     else if (!sender) problem = "Join a team before sending letters.";
-    else if (rules.limit && status.sent >= rules.limit) problem = "You’ve used all your letters.";
+    else if (rules.limit && lettersUsed(room.scoreboard, status) >= rules.limit) {
+      problem = rules.per === "game" ? "You’ve used all your letters for this game." : "You’ve used all your letters.";
+    }
     else if (!text) problem = "Write something first.";
     else if (!recipients.length) problem = "That player isn’t in the room any more.";
     if (problem) {
@@ -51,6 +61,9 @@ export function deliverLetters(room, now) {
       while (ids.length > 100) delete box[ids.shift()];
     }
     status.sent += 1;
+    const period = room.scoreboard.letterPeriod ?? 0;
+    status.periodSent = status.period === period ? (status.periodSent ?? 0) + 1 : 1;
+    status.period = period;
     status.delivered = id;
     delete status.rejected;
   }

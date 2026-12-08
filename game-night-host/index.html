@@ -100,6 +100,17 @@
         </details>
       </section>
 
+      <section class="panel" id="scoring-panel" aria-labelledby="scoring-heading">
+        <h2 id="scoring-heading">Night scoring · 总分规则</h2>
+        <p class="muted">Each game has its own score. When a game finishes, its winners earn points for the night. · 每局单独计分，结束后获胜队伍获得总分。</p>
+        <form id="scoring-settings" class="form-row">
+          <label>Night points · 总分 <select id="scoring-mode">
+            <option value="winner">Winners get 1 point · 获胜队伍各得 1 分</option>
+            <option value="placings">By place, e.g. 3-2-1 · 按名次计分</option>
+          </select></label>
+          <button type="submit">Save scoring · 保存</button>
+        </form>
+      </section>
       <section class="panel" id="letters-panel" aria-labelledby="letters-heading">
         <h2 id="letters-heading">Secret letters · 秘密纸条</h2>
         <p class="muted">Players pass notes to each other from their phones, like at a model UN. · 玩家可以用手机互传纸条。</p>
@@ -111,6 +122,10 @@
             <option value="never">Always signed · 一律署名</option>
           </select></label>
           <label class="amount">Letters per player · 每人上限 <input id="letters-limit" type="number" min="0" max="99" step="1" value="0"></label>
+          <label>Limit applies · 上限 <select id="letters-per">
+            <option value="night">For the whole night · 整晚</option>
+            <option value="game">Per game, refills after each game · 每局，结束后补满</option>
+          </select></label>
           <button type="submit">Save letter rules · 保存</button>
         </form>
         <p class="muted">0 means unlimited. · 0 表示不限。 <span id="letters-summary"></span></p>
@@ -128,6 +143,7 @@
           </div>
           <label class="game-picker">Select game · 选择游戏 <select id="game-picker"></select></label>
         </div>
+        <div id="match-panel" class="match-panel" hidden></div>
         <div id="game-settings"></div>
         <div id="game-controls" hidden></div>
         <iframe id="local-board" class="local-board" title="Offline game controls" hidden></iframe>

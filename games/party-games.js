@@ -134,6 +134,8 @@ function newCard(room, round, options) {
 }
 
 export function startParty(room, round, options) {
+  round.passLimit = Number.isInteger(options.passes) && options.passes >= -1 && options.passes <= 9 ? options.passes : 2;
+  round.passed = 0;
   const players = Object.keys(round.players);
   if (players.length < 2) return "This game needs at least two joined players.";
   if (["smuggle", "react", "hotseat"].includes(round.game) && new Set(Object.values(round.players).map((p) => p.teamId)).size < 2) {
@@ -161,7 +163,10 @@ function voters(round) {
   return [];
 }
 
+const canPass = (round) => round.passLimit < 0 || (round.passed ?? 0) < (round.passLimit ?? 2);
+
 export function canProcessParty(round, uid, action) {
+  if (round.game === "karaoke" && round.stage === "playing" && action.kind === "pass") return uid === current(round) && canPass(round);
   if (round.stage === "rating") return action.kind === "rate" && uid !== current(round) && !round.rated?.[uid]
     && Number.isInteger(action.count) && action.count >= 1 && action.count <= 5;
   if (round.stage === "voting") return action.kind === "suspect" && voters(round).includes(uid) && !round.voted?.[uid]
@@ -171,6 +176,13 @@ export function canProcessParty(round, uid, action) {
 
 export function processParty(room, round, entries) {
   const secret = room.roundSecret ??= {};
+  if (round.game === "karaoke" && entries.some(([, action]) => action.kind === "pass")) {
+    round.passed = (round.passed ?? 0) + 1;
+    newCard(room, round, secret.options ?? {});
+    round.tick += 1;
+    delete room.inbox;
+    return;
+  }
   for (const [uid, action] of entries) {
     if (action.kind === "rate") {
       (secret.ratings ??= {})[uid] = action.count;
@@ -190,6 +202,7 @@ export function controlParty(room, round, action, value) {
   switch (action) {
     case "partyNext": {
       round.turn = ((round.turn ?? 0) + 1) % round.order.length;
+      round.passed = 0;
       newCard(room, round, options);
       return;
     }

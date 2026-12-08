@@ -1,9 +1,9 @@
 import { partyGames } from "../games/party-games.js";
-import { answerGames, charadeDecks, closeGame, controlGame, cropChoices, currentActions, games, prepareGame,
+import { answerGames, canPass, charadeDecks, closeGame, controlGame, finishMatch, matchScores, topTeams, cropChoices, currentActions, games, prepareGame,
   startGame, suggestedLeader, whispersModes } from "../games/online-games.js";
 import { decks } from "../games/decks.js";
 import { beginMysteryGames, finishMysteryVote, openMysteryVote, shuffledTasks, skipMysteryGame, startMystery, upcomingGame, updateLineup } from "../games/mystery.js";
-import { catalog, gameName, interactiveGames, translationDecks } from "../games/catalog.js";
+import { catalog, localText, gameName, interactiveGames, translationDecks } from "../games/catalog.js";
 import { shufflePlayers } from "../games/imposter.js";
 import { addItems, button, field, form, input, number, select } from "../games/game-view.js";
 import { node } from "../games/profile.js";
@@ -100,6 +100,46 @@ export function createGameControls({ commit, getRoom }) {
   const picker = document.getElementById("game-picker");
   const settings = document.getElementById("game-settings");
   const active = document.getElementById("game-controls");
+  const matchPanel = document.getElementById("match-panel");
+  let matchKey;
+
+  // Winner checkboxes, ticked for the top-scoring team(s); the host can change them.
+  function winnerPicker(room, scores) {
+    const box = node("fieldset", undefined, "winner-picker");
+    box.append(node("legend", "Who won this game? · 本局获胜队伍"));
+    const top = topTeams(scores, room.scoreboard.teams);
+    const checks = [];
+    for (const [id, team] of orderedTeams(room.scoreboard)) {
+      const check = node("input");
+      check.type = "checkbox";
+      check.value = id;
+      check.checked = top.includes(id);
+      checks.push(check);
+      box.append(field(`${team.name} · ${scores[id] ?? 0}`, check));
+    }
+    box.append(node("p", room.scoreboard.scoring?.placings
+      ? "Night points go by place: the winners score most. Ties share a place. · 按名次计分，并列同分。"
+      : "Each ticked team gets 1 night point. Tick more than one for a tie. · 勾选的队伍各得 1 分，可多选表示并列。", "muted"));
+    return { box, winners: () => checks.filter((check) => check.checked).map((check) => check.value) };
+  }
+
+  function renderMatch(room) {
+    const match = room.scoreboard.match;
+    const show = Boolean(match) && !room.scoreboard.round;
+    matchPanel.hidden = !show;
+    const key = JSON.stringify([show, match, room.scoreboard.teams, room.scoreboard.scoring]);
+    if (key === matchKey) return;
+    matchKey = key;
+    if (!show) return matchPanel.replaceChildren();
+    const scores = match.scores ?? {};
+    const picker = winnerPicker(room, scores);
+    matchPanel.replaceChildren(node("h3", `${games[match.game]?.split(" · ")[0] ?? match.game} · score so far · 当前比分`),
+      node("p", `${match.rounds ?? 1} round${match.rounds === 1 ? "" : "s"} played. Play another round of the same game, or finish it. · 可以继续同一游戏，或结束并计分。`, "muted"),
+      picker.box,
+      button("Finish and award night points · 结束并计入总分", () => commit((current) => finishMatch(current, picker.winners(), recordPoints))),
+      button("Discard this game’s score · 放弃本局比分", () => commit((current) => { delete current.scoreboard.match; })));
+  }
+
   const mysteryControls = document.getElementById("mystery-controls");
   let gameKey;
   let mysteryKey;
@@ -162,7 +202,7 @@ export function createGameControls({ commit, getRoom }) {
   function renderSetup(room, onlinePlayers, teams) {
     const mystery = room.scoreboard.mystery;
     const game = upcomingGame(mystery) ?? suggestedGame;
-    const key = JSON.stringify([game, onlinePlayers, teams.map(([id, { name }]) => [id, name]), mystery?.stage, mystery?.clues]);
+    const key = JSON.stringify([game, onlinePlayers, teams.map(([id, { name }]) => [id, name]), mystery?.stage, mystery?.clues, mystery?.nextGame, room.mysteryClues?.[mystery?.nextGame ?? -1]]);
     if (gameKey === key) return;
     gameKey = key;
     const fields = [];
@@ -341,15 +381,28 @@ export function createGameControls({ commit, getRoom }) {
 
     const order = turnOrderPicker(onlinePlayers.map(([uid, { name }]) => [uid, name]), game === "heads" ? "random" : "none");
     fields.push(order.wrap);
+    let passes = null;
+    if (["translation", "charades", "karaoke"].includes(game)) {
+      passes = select([["0", "No passes · 不能跳过"], ["1", "1"], ["2", "2"], ["3", "3"], ["5", "5"], ["-1", "Unlimited · 不限"]], "2");
+      fields.push(field("Passes per turn · 每轮可跳过次数", passes));
+    }
     const baseOptions = gameOptions;
-    gameOptions = () => ({ ...baseOptions(), ...order.value() });
+    gameOptions = () => ({ ...baseOptions(), ...order.value(), ...(passes ? { passes: Number(passes.value) } : {}) });
 
     const main = bilingualEditors("Guaranteed clue · 必发线索");
     const first = bilingualEditors("Removable clue 1 · 线索一");
     const second = bilingualEditors("Removable clue 2 · 线索二");
+    const planned = room.mysteryClues?.[mystery?.nextGame ?? -1];
+    if (planned) {
+      const pairOf = (clue) => [clue?.en ?? "", clue?.zh ?? ""];
+      main.set(pairOf(planned.main));
+      first.set(pairOf(planned.first));
+      second.set(pairOf(planned.second));
+    }
     if (mystery?.stage === "playing") {
       const clueFields = node("details", undefined, "evidence-fields");
-      clueFields.open = true;
+      clueFields.open = !planned;
+      if (planned) clueFields.append(node("p", "Filled in from the clues you wrote in advance. You can still edit them. · 已自动填入预先写好的线索，仍可修改。", "muted"));
       clueFields.append(node("summary", "Mystery evidence for this game · 本局证据"));
       if (mystery.clues === "guaranteed") clueFields.append(main.row);
       clueFields.append(first.row, second.row);
@@ -378,7 +431,8 @@ export function createGameControls({ commit, getRoom }) {
       round.game === "imposter" && round.stage === "voting" ? currentActions(room).length : 0;
     const key = JSON.stringify([round.id, round.tick, round.stage, round.lastGuess, Object.keys(round.clues ?? {}).length, locked,
       round.intro, round.turn, round.order, Object.keys(round.answered ?? {}).length, round.groups, round.scoring, round.solved, round.used,
-      round.recipientName, Boolean(round.display), round.card, round.rated, round.voted, round.breaches, round.tally, round.revealed]);
+      round.recipientName, Boolean(round.display), round.card, round.rated, round.voted, round.breaches, round.tally, round.revealed,
+      room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner]);
     if (activeKey === key) return;
     activeKey = key;
     const checked = new Set([...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value));
@@ -541,7 +595,7 @@ export function createGameControls({ commit, getRoom }) {
         if (round.deadline) correct.dataset.actingDeadline = round.deadline;
         tools.append(correct);
       }
-      const pass = button("Next card / pass · 换题", () => update("translationPass"), Boolean(round.deadline && round.passed >= 2));
+      const pass = button("Next card / pass · 换题", () => update("translationPass"), !canPass(round));
       if (round.deadline) pass.dataset.actingDeadline = round.deadline;
       tools.append(pass, button("Finish round · 结束此局", () => update("finishTranslation")));
     }
@@ -569,7 +623,7 @@ export function createGameControls({ commit, getRoom }) {
     }
     if (round.game === "charades" && round.stage === "acting") {
       const right = button("Correct · 答对", () => update("markCharade", "correct"));
-      const pass = button("Pass · 跳过", () => update("markCharade", "pass"), round.passed >= 2);
+      const pass = button("Pass · 跳过", () => update("markCharade", "pass"), !canPass(round));
       right.dataset.actingDeadline = pass.dataset.actingDeadline = round.deadline;
       tools.append(right, pass, button("Finish turn · 结束回合", () => update("finishCharades")));
     }
@@ -596,40 +650,73 @@ export function createGameControls({ commit, getRoom }) {
       }
       active.append(done);
     }
-    const label = round.stage === "complete" || round.kind === "table" || !round.stage ? "Close game · 关闭游戏" : "End game early · 提前结束";
-    active.append(button(label, () => {
-      const successful = [...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value);
-      commit((current) => closeGame(current, round.id, successful, recordPoints));
-    }));
+    const scores = matchScores(room.scoreboard);
+    const closing = node("div", undefined, "closing");
+    const scoreText = orderedTeams(room.scoreboard).map(([id, team]) => `${team.name} ${scores[id] ?? 0}`).join(" · ");
+    closing.append(node("p", `This game · 本局: ${scoreText}`, "game-result"));
+    const picker = winnerPicker(room, scores);
+    closing.append(picker.box);
+    const successful = () => [...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value);
+    closing.append(button("Finish game and award night points · 结束并计入总分", () =>
+      commit((current) => closeGame(current, round.id, successful(), recordPoints, { finish: true, winners: picker.winners() }))));
+    closing.append(button("Close this round, keep the game score going · 结束本轮，保留比分", () =>
+      commit((current) => closeGame(current, round.id, successful(), recordPoints, { finish: false }))));
+    active.append(closing);
   }
 
   function renderLineup(room) {
     const mystery = room.scoreboard.mystery;
     const lineup = mystery?.lineup ?? room.lineupDraft ?? [];
-    const key = JSON.stringify([lineup, mystery?.id, mystery?.nextGame]);
+    const key = JSON.stringify([lineup, mystery?.id, mystery?.nextGame, room.mysteryClues, mystery?.clues]);
     if (lineupKey === key) return;
+    if (document.activeElement?.closest("#lineup-controls .lineup-clues")) return;
     lineupKey = key;
     lineupControls.replaceChildren();
     if (room.scoreboard.mode !== "mystery" && !lineup.length) return;
     const list = node("ol", undefined, "lineup-list");
+    // Clues written in advance move with their game when the lineup is reordered.
     function revise(callback) {
       commit((current) => {
         const draft = [...(current.lineupDraft ?? [])];
-        callback(draft);
-        return updateLineup(current, draft);
+        const clues = draft.map((_, index) => current.mysteryClues?.[index] ?? null);
+        callback(draft, clues);
+        const error = updateLineup(current, draft);
+        if (error) return error;
+        current.mysteryClues = Object.fromEntries(clues.map((clue, index) => [index, clue]).filter(([, clue]) => clue));
       });
     }
     lineup.forEach((id, index) => {
       const row = node("li");
       row.append(node("span", gameName(id)));
       if (!mystery) {
-        const up = button("↑", () => revise((draft) => { [draft[index], draft[index - 1]] = [draft[index - 1], draft[index]]; }), index === 0);
-        const down = button("↓", () => revise((draft) => { [draft[index], draft[index + 1]] = [draft[index + 1], draft[index]]; }), index === lineup.length - 1);
-        const remove = button("Remove · 移除", () => revise((draft) => draft.splice(index, 1)));
+        const swap = (list, a, b) => { [list[a], list[b]] = [list[b], list[a]]; };
+        const up = button("↑", () => revise((draft, clues) => { swap(draft, index, index - 1); swap(clues, index, index - 1); }), index === 0);
+        const down = button("↓", () => revise((draft, clues) => { swap(draft, index, index + 1); swap(clues, index, index + 1); }), index === lineup.length - 1);
+        const remove = button("Remove · 移除", () => revise((draft, clues) => { draft.splice(index, 1); clues.splice(index, 1); }));
         up.setAttribute("aria-label", `Move game ${index + 1} up`);
         down.setAttribute("aria-label", `Move game ${index + 1} down`);
         row.append(up, down, remove);
       } else if (index === mystery.nextGame) row.dataset.current = "";
+      // Clues written in advance for this game; only the host page can read them.
+      if (!mystery || index >= (mystery.nextGame ?? 0)) {
+        const saved = room.mysteryClues?.[index] ?? {};
+        const pairOf = (clue) => [clue?.en ?? "", clue?.zh ?? ""];
+        const clues = node("details", undefined, "lineup-clues");
+        const filled = ["main", "first", "second"].filter((part) => localText(saved[part])).length;
+        clues.append(node("summary", filled ? `Clues · 线索 (${filled} written)` : "Write clues in advance · 预先写线索"));
+        const editors = {
+          main: bilingualEditors("Guaranteed clue · 必发线索", 200),
+          first: bilingualEditors("Removable clue 1 · 线索一", 200),
+          second: bilingualEditors("Removable clue 2 · 线索二", 200)
+        };
+        for (const [part, editor] of Object.entries(editors)) editor.set(pairOf(saved[part]));
+        if (mystery?.clues === "removable") editors.main.row.hidden = true;
+        clues.append(form("Save clues · 保存线索", () => commit((current) => {
+          current.mysteryClues ??= {};
+          current.mysteryClues[index] = Object.fromEntries(Object.entries(editors).map(([part, editor]) => [part, editor.value()]));
+        }), ...Object.values(editors).map((editor) => editor.row)));
+        row.append(clues);
+      }
       list.append(row);
     });
     lineupControls.append(node("h3", "Game lineup · 游戏顺序"));
@@ -645,7 +732,7 @@ export function createGameControls({ commit, getRoom }) {
     const mystery = room.scoreboard.mystery;
     const activeRound = Boolean(room.scoreboard.round);
     const ballots = Object.keys(room.ballots ?? {}).length;
-    const key = JSON.stringify([mystery?.id, mystery?.stage, mystery?.nextGame, activeRound, ballots,
+    const key = JSON.stringify([mystery?.id, mystery?.stage, mystery?.nextGame, activeRound, ballots, mystery?.tvRecap,
       onlinePlayers.map(([uid, { name }]) => [uid, name])]);
     if (mysteryKey === key) return;
     mysteryKey = key;
@@ -665,6 +752,13 @@ export function createGameControls({ commit, getRoom }) {
         : `Mystery in progress · ${mystery.clues === "guaranteed" ? "1 guaranteed + 2 removable clues" : "2 removable clues"} · ${mystery.vote} vote`),
       voting ? button("Close vote and reveal · 公布结果", () => commit(finishMysteryVote))
         : button("Open the final vote · 开始最终投票", () => commit(openMysteryVote), activeRound || Boolean(upcomingGame(mystery))));
+      if (!voting) {
+        const recap = node("input");
+        recap.type = "checkbox";
+        recap.checked = mystery.tvRecap !== false;
+        recap.addEventListener("change", () => commit((current) => { current.scoreboard.mystery.tvRecap = recap.checked; }));
+        mysteryControls.append(field("Show recovered clues on the TV after each game · 每局结束后在大屏显示线索", recap));
+      }
       return;
     }
     const story = bilingualEditors("Story · 故事", 1600, true);
@@ -697,6 +791,7 @@ export function createGameControls({ commit, getRoom }) {
     picker.disabled = Boolean(round);
     settings.hidden = Boolean(round);
     active.hidden = !round;
+    renderMatch(room);
     if (round) {
       gameKey = undefined;
       renderActive(room);

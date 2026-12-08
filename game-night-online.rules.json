@@ -147,10 +147,44 @@
             },
             "$other": {
               ".validate": false
+            },
+            "per": {
+              ".validate": "newData.val() === 'night' || newData.val() === 'game'"
             }
           },
           "next": {
             ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "match": {
+            ".validate": "newData.hasChildren(['game'])",
+            "game": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "rounds": {
+              ".validate": "newData.isNumber()"
+            },
+            "scores": {
+              "$team": {
+                ".validate": "newData.isNumber()"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "lastResult": {
+            ".validate": "newData.hasChildren(['game','at'])"
+          },
+          "scoring": {
+            "placings": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "letterPeriod": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 === 0"
           }
         },
         "roster": {
@@ -380,6 +414,9 @@
           "$uid": {
             ".read": "auth != null && auth.uid === $uid && root.child('gameNightGuests').child($code).child(auth.uid).exists()"
           }
+        },
+        "mysteryClues": {
+          ".validate": "newData.hasChildren() || !newData.exists()"
         }
       },
       ".indexOn": [

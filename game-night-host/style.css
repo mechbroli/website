@@ -642,3 +642,61 @@ body[data-view="host"] .mystery-panel { order: -1; }
 .bubble-row > .player-bubble { flex: none; }
 .bubble-extra { display: inline-block; width: auto; flex: 0 0 auto; }
 .player-bubble > .bubble-extra { display: inline-block; flex: 0 0 auto; width: auto; }
+
+/* ===== Game score vs night score ===== */
+.tv { grid-template-rows: auto minmax(0, 1fr); grid-auto-rows: auto; }
+.tv-game-scores { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; }
+.tv-game-label { color: #f6d9b0; font-weight: 700; }
+.tv-game-score { padding: .2em .9em; border-radius: 99rem; background: #3b0a0e; color: #e3b04b; font: 900 1.25em/1.2 var(--display); }
+.tv-result { display: grid; gap: .5rem; justify-items: center; padding: 1.2rem 2rem; border-radius: 1.2rem; background: #3b0a0e; text-align: center; }
+.tv-result-title { margin: 0; color: #e3b04b; font: 900 clamp(2.2rem, 5vw, 4.4rem)/1.05 var(--display); }
+.tv[data-state="lobby"]:has(.tv-result) .tv-main { flex-direction: column; align-items: stretch; }
+.tv[data-state="lobby"]:has(.tv-result) .tv-main > .tv-join, .tv[data-state="lobby"]:has(.tv-result) .tv-main > .tv-roster { flex: none; }
+.match-panel { margin-bottom: 1rem; padding: 1rem; border-radius: .9rem; background: #f2e2c4; display: grid; gap: .5rem; justify-items: start; }
+.match-panel h3 { margin: 0; }
+.winner-picker { margin: .4rem 0; padding: .6rem .9rem; border: 2px solid var(--line); border-radius: .8rem; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; }
+.winner-picker legend { font-weight: 800; padding: 0 .3rem; }
+.winner-picker p { flex-basis: 100%; margin: .2rem 0 0; }
+.closing { display: grid; gap: .5rem; justify-items: start; margin-top: 1rem; padding-top: 1rem; border-top: 2px solid var(--line); }
+.game-score-list { display: flex; flex-wrap: wrap; gap: .4rem; margin: .3rem 0 .9rem; padding: 0; list-style: none; }
+.game-score-list li { padding: .25rem .7rem; border-radius: 99rem; background: color-mix(in srgb, var(--theme-accent, #a8131e) 16%, var(--theme-card, #fff)); font-weight: 800; }
+
+/* ===== Full-screen secret card on phones ===== */
+body.secret-open { overflow: hidden; }
+.secret-overlay { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1rem;
+  padding: calc(1.2rem + env(safe-area-inset-top)) 1.2rem calc(1.2rem + env(safe-area-inset-bottom)); background: #3b0a0e; color: #fbf3e2; }
+.secret-overlay[hidden] { display: none; }
+.secret-role { margin: 0; color: #e3b04b; font: 900 1.3rem/1.2 var(--display); text-align: center; }
+.secret-face, .secret-cover { display: grid; align-content: center; justify-items: center; gap: 1rem; min-height: 0; overflow: auto; padding: 1.4rem 1rem;
+  border-radius: 1.2rem; background: #fbf3e2; color: #3b0a0e; box-shadow: 0 .5rem 0 var(--edge); text-align: center; }
+.secret-face[hidden], .secret-cover[hidden] { display: none; }
+.secret-main { margin: 0; color: #a8131e; font: 900 clamp(2.2rem, 11vw, 4rem)/1.1 var(--display); overflow-wrap: anywhere; }
+.secret-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; font: 700 1.3rem/1.3 var(--display); }
+.secret-note { margin: 0; font-size: 1.05rem; color: #5a3a3c; }
+.secret-cover { width: 100%; border: 0; font: 900 1.6rem/1.2 var(--display); color: #a8131e; cursor: pointer;
+  background: repeating-linear-gradient(45deg, #fbf3e2 0 14px, #f2e2c4 14px 28px); }
+.secret-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.secret-actions button { min-height: 3.4rem; font-size: 1.05rem; }
+.secret-actions button:not(.secondary) { grid-column: span 2; background: #e3b04b; border-color: #e3b04b; color: #3b0a0e; box-shadow: 0 4px 0 #8a6320; }
+.secret-actions button.secondary { color: #fbf3e2; border-color: #f6d9b0; }
+.secret-actions:has(button:not(.secondary):nth-of-type(2)) button:not(.secondary) { grid-column: span 1; }
+.secret-overlay :focus-visible { outline-color: #e3b04b; }
+.secret-reopen { width: 100%; margin-bottom: .6rem; min-height: 3rem; }
+
+/* ===== Mystery recap on the TV, advance clues on the host ===== */
+.tv-recap { display: grid; gap: 1rem; justify-items: center; max-width: min(100%, 70rem); }
+.tv-clues { display: grid; gap: .8rem; margin: 0; padding: 0; list-style: none; width: 100%; }
+.tv-clues li { padding: .8rem 1.4rem; border-radius: 1rem; background: #fbf3e2; color: #3b0a0e; box-shadow: 0 .4rem 0 var(--edge); }
+.tv-clues .tv-line-main { margin: 0; font: 900 clamp(1.4rem, 3vw, 2.6rem)/1.2 var(--display); }
+.tv-clues .tv-line-second { margin: .2rem 0 0; color: #7e0e17; font: 700 clamp(1rem, 2vw, 1.7rem)/1.3 var(--display); }
+.lineup-clues { flex-basis: 100%; margin-top: .4rem; }
+.lineup-clues summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.lineup-clues .form-row { margin-top: .5rem; }
+.lineup-list li { flex-wrap: wrap; }
+.tv[data-state="lobby"] .tv-main { flex-direction: column; align-items: stretch; justify-content: safe center; }
+.tv-lobby-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2rem 4rem; text-align: left; }
+.tv-result { align-self: center; }
+.online-page .secret-overlay .secret-actions button.secondary { background: transparent; color: #fbf3e2; border-color: #f6d9b0; box-shadow: none; }
+.online-page .secret-overlay .secret-actions button:not(.secondary) { background: #e3b04b; border-color: #e3b04b; color: #3b0a0e; box-shadow: 0 4px 0 #8a6320; }
+.online-page .secret-overlay .secret-actions button:disabled { opacity: .45; }
+.online-page .secret-overlay .secret-cover { background: repeating-linear-gradient(45deg, #fbf3e2 0 14px, #f2e2c4 14px 28px); color: #a8131e; border: 0; box-shadow: 0 .5rem 0 var(--edge); }
