@@ -681,7 +681,14 @@ body.secret-open { overflow: hidden; }
 .secret-actions button.secondary { color: #fbf3e2; border-color: #f6d9b0; }
 .secret-actions:has(button:not(.secondary):nth-of-type(2)) button:not(.secondary) { grid-column: span 1; }
 .secret-overlay :focus-visible { outline-color: #e3b04b; }
-.secret-reopen { width: 100%; margin-bottom: .6rem; min-height: 3rem; }
+.secret-hint { margin: 0; text-align: center; font-size: .9rem; color: #f6d9b0; }
+.online-page .secret-reopen { position: fixed; z-index: 6; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); min-height: 3.2rem; padding: .6rem 1.2rem;
+  border: 2px solid #3b0a0e; border-radius: 999px; background: #e3b04b; color: #3b0a0e; font: 900 1.05rem/1.1 var(--display); box-shadow: 0 4px 0 #8a6320, 0 6px 18px rgb(59 10 14 / .35); }
+.online-page .secret-reopen:active { transform: translateY(2px); box-shadow: 0 2px 0 #8a6320; }
+.online-page .secret-reopen:focus-visible { outline: 3px solid #fbf3e2; outline-offset: 3px; }
+body.has-secret.online-page #joined-room, body.has-secret .online-page #joined-room { padding-bottom: 10rem; }
+.online-page .private-card .private-prompt { cursor: pointer; }
+@media (max-width: 48rem) { .online-page .secret-reopen { bottom: calc(5.4rem + env(safe-area-inset-bottom)); } }
 
 /* ===== Mystery recap on the TV, advance clues on the host ===== */
 .tv-recap { display: grid; gap: 1rem; justify-items: center; max-width: min(100%, 70rem); }
