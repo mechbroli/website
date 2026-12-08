@@ -1,5 +1,20 @@
 import { whispersModes } from "./online-games.js";
-import { node } from "./profile.js";
+import { node, playerBubble } from "./profile.js";
+
+// Player bubbles (emoji or photo) for whoever is drawing: phones, host and TV each pass the profiles they can read.
+let profiles = {};
+export function setProfiles(value) { profiles = value ?? {}; }
+export function bubble(uid, name, extra) {
+  const item = playerBubble(name, profiles[uid]);
+  if (extra) item.append(node("small", extra, "bubble-extra"));
+  return item;
+}
+export function bubbleRow(target, entries, className = "") {
+  const row = node("div", undefined, `bubble-row ${className}`.trim());
+  for (const [uid, name, extra] of entries) row.append(bubble(uid, name, extra));
+  target.append(row);
+  return row;
+}
 import { catalog, gameName, localText } from "./catalog.js";
 
 function displayText(value, lang) {
@@ -125,7 +140,8 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
   if (round.order?.length) {
     const order = node("ol", undefined, "turn-list");
     round.order.forEach((uid, index) => {
-      const item = node("li", roundName(round, uid));
+      const item = node("li");
+      item.append(bubble(uid, roundName(round, uid)));
       if (index === (round.turn ?? 0) && !round.intro) item.dataset.current = "";
       if (round.solved?.[uid]) item.dataset.done = "";
       order.append(item);
@@ -141,7 +157,10 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
     } else {
       if (round.subjectAnswer) target.append(node("p", t(`${roundName(round, round.subject)} said: ${round.subjectAnswer}`, `${roundName(round, round.subject)} 的答案：${round.subjectAnswer}`), "game-result"));
       if (round.answer) target.append(node("p", t(`Answer: ${localText(round.answer, "en")}`, `答案：${localText(round.answer, "zh")}`), "game-result"));
-      addItems(target, (round.groups ?? []).map((group, index) => `${round.scoring?.[index] ? "★ " : ""}${group.text} · ${group.uids.map((uid) => roundName(round, uid)).join(", ")}`));
+      for (const [index, group] of (round.groups ?? []).entries()) {
+        target.append(node("p", `${round.scoring?.[index] ? "★ " : ""}${group.text}`, "answer-heading"));
+        bubbleRow(target, group.uids.map((uid) => [uid, roundName(round, uid)]), "bubble-row-small");
+      }
     }
     return;
   }
@@ -224,8 +243,11 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
     if (round.clues) addItems(target, Object.entries(round.clues).map(([uid, clue]) => `${roundName(round, uid)} · ${clue}`));
     if (round.solution) {
       target.append(node("p", `Secret word · ${round.solution.word}`, "game-result"));
-      target.append(node("p", `Imposters · ${round.solution.imposters.map((uid) => roundName(round, uid)).join(", ")}`, "game-result"));
-      addItems(target, Object.entries(round.tallies).sort((a, b) => b[1] - a[1]).map(([uid, total]) => `${roundName(round, uid)} · ${total} votes`));
+      target.append(node("p", t("The imposters were", "内鬼是"), "game-result"));
+      bubbleRow(target, round.solution.imposters.map((uid) => [uid, roundName(round, uid)]), "bubble-row-large");
+      target.append(node("p", t("Votes", "票数"), "muted"));
+      bubbleRow(target, Object.entries(round.tallies).sort((a, b) => b[1] - a[1])
+        .map(([uid, total]) => [uid, roundName(round, uid), t(`${total} vote${total === 1 ? "" : "s"}`, `${total} 票`)]));
     }
   }
 }
@@ -254,11 +276,11 @@ export function renderPublicMystery(target, mystery, lang) {
   }
   if (mystery.stage === "voting") target.append(node("p", t("Final voting is open on player phones.", "请在手机上完成最终投票。"), "game-result"));
   if (mystery.result) {
-    const imposters = mystery.result.imposters.map((uid) => mystery.names[uid]).join(", ");
-    target.append(node("p", t(`Imposters · ${imposters}`, `内鬼 · ${imposters}`), "game-result"));
+    target.append(node("p", t("The imposters were", "内鬼是"), "game-result"));
+    bubbleRow(target, mystery.result.imposters.map((uid) => [uid, mystery.names[uid]]), "bubble-row-large");
     target.append(node("p", t(`${mystery.result.ballots} anonymous ballots`, `${mystery.result.ballots} 张匿名选票`)));
     const weight = mystery.vote === "ranked" ? ["points", "分"] : ["votes", "票"];
-    addItems(target, Object.entries(mystery.result.tallies).sort((a, b) => b[1] - a[1]).map(([uid, total]) =>
-      t(`${mystery.names[uid]} · ${total} ${weight[0]}`, `${mystery.names[uid]} · ${total} ${weight[1]}`)));
+    bubbleRow(target, Object.entries(mystery.result.tallies).sort((a, b) => b[1] - a[1]).map(([uid, total]) =>
+      [uid, mystery.names[uid], t(`${total} ${weight[0]}`, `${total} ${weight[1]}`)]));
   }
 }

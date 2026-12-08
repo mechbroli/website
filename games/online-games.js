@@ -1,4 +1,5 @@
 import { decks } from "./decks.js";
+import { canProcessParty, controlParty, partyGames, processParty, startParty } from "./party-games.js";
 import { shufflePlayers } from "./imposter.js";
 import { attachMissions, resolveMissions, upcomingGame } from "./mystery.js";
 import { catalog, gameName, interactiveGames, localText, translationDecks } from "./catalog.js";
@@ -417,6 +418,8 @@ export function startGame(room, { id, game, options, seed, now, evidence, taskOr
     case "who":
     case "trivia": error = startAnswers(room, round, secret, options); break;
     case "heads": error = startHeads(room, round, secret, seed); break;
+    case "karaoke": case "sketch": case "improv": case "pitch": case "hotseat":
+    case "react": case "smuggle": case "crabs": case "contact": error = startParty(room, round, options ?? {}); break;
     case "imposter": error = startImposter(room, round, secret, options); break;
     case "codenames": error = startCodenames(room, round, secret, options, seed); break;
     case "crops": error = startCrops(room, round, secret, seed); break;
@@ -428,7 +431,7 @@ export function startGame(room, { id, game, options, seed, now, evidence, taskOr
   if (error) return error;
   const missionError = attachMissions(room, id, evidence, taskOrder);
   if (missionError) return missionError;
-  room.roundSecret = secret;
+  if (round.kind !== "party") room.roundSecret = secret;
   room.scoreboard.round = round;
   delete room.inbox;
 }
@@ -441,6 +444,7 @@ export function currentActions(room) {
 
 export function canProcess(round, uid, action, now) {
   if (!round?.players?.[uid] || round.stage === "complete") return false;
+  if (round.kind === "party") return canProcessParty(round, uid, action);
   if (round.kind === "answers") {
     return round.stage === "answering" && action.kind === "answer" && Boolean(action.text?.trim()) && !round.answered?.[uid];
   }
@@ -525,6 +529,10 @@ export function processActions(room, id, now) {
   if (round.game === "imposter" && round.stage === "clues") {
     round.clues ??= {};
     for (const [uid, action] of entries) round.clues[uid] = action.text.trim();
+    return;
+  }
+  if (round.kind === "party") {
+    processParty(room, round, entries);
     return;
   }
   if (round.kind === "answers") {
@@ -652,6 +660,13 @@ export function controlGame(room, id, action, value, now) {
     delete room.inbox;
     return;
   }
+  if (round.kind === "party") {
+    const error = controlParty(room, round, action, value);
+    if (error) return error;
+    round.tick += 1;
+    delete room.inbox;
+    return;
+  }
   if (round.kind === "heads") {
     const current = round.order?.[round.turn];
     if (action === "headsSolved" && round.stage === "playing" && current && !round.solved?.[current]) {
@@ -727,6 +742,7 @@ export function closeGame(room, id, successful, recordPoints) {
   if (round?.id !== id) return "The game is already closed.";
   let earned = null;
   if (round.kind === "answers") earned = addPoints({ ...(round.total ?? {}) }, round.stage === "revealed" ? round.points : {});
+  if (round.kind === "party") earned = { ...(round.tally ?? {}) };
   if (round.kind === "heads") {
     earned = {};
     for (const uid of Object.keys(round.solved ?? {})) addPoints(earned, { [round.players[uid]?.teamId]: 1 });

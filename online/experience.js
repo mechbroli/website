@@ -20,7 +20,7 @@ const text = {
   "local-games": ["Local games", "本地游戏"], "online-title": ["Play online", "在线游戏"],
   "host-card": ["Host", "主持"], "host-help": ["Create or resume a room, manage teams and keep score.", "创建或继续房间、管理队伍并记分。"],
   "join-card": ["Join", "加入"], "join-help": ["Enter the room code from your host.", "输入主持人提供的房间码。"],
-  scores: ["Scores", "比分"], letters: ["Letters", "纸条"], "letter-to": ["To", "发给"], "letter-text": ["Your note", "纸条内容"],
+  scores: ["Scores", "比分"], "language-colours": ["Language and colours", "语言与配色"], letters: ["Letters", "纸条"], "letter-to": ["To", "发给"], "letter-text": ["Your note", "纸条内容"],
   "letter-anonymous": ["Send anonymously", "匿名发送"], "letter-send": ["Pass the note", "传纸条"], "letters-received": ["Received", "收到的纸条"]
 };
 

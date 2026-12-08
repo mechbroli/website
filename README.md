@@ -41,3 +41,13 @@ Deploy the optional job only if the Firebase project supports scheduled Cloud Fu
 - **New phone games:** Herd Mentality, Great Minds Think Alike, Who Knows Who? and Family Trivia collect answers on phones and reveal them together on the TV. Merge answers that mean the same thing, tick the scoring ones, then go to the next question. Celebrity Heads shows everyone else's identity on each phone.
 - **Phones:** the bottom bar has Play, Scores, Letters, My Notes and Rules. Profile is the button at the top.
 - **Secret letters:** players pass notes to one player or everyone. In **Secret letters** on the host page, choose whether letters are on, whether names are shown (players choose, always anonymous or always signed) and how many each player can send (0 is unlimited). Letters are delivered while the host page is open and are deleted with the room.
+
+## What's new: phone games, rejoin and bubbles
+
+- **Rejoin:** phones remember the last room. Opening the join page goes straight back in, or shows a **Rejoin** button if the room needs it. Ending the room clears it.
+- **More phone games:** Blind Karaoke, Witness Sketch, Two-Letter Improv, The Prop Pitch, Hot Seat, Don't React / Tasty, The Smuggled Object, You've Got Crabs and Contact 123 now deal secret cards to phones, collect 1–5 ratings or votes on phones, and keep score. Use **Next turn** on the host page to move on.
+- **Table games:** draws show on the TV automatically. Finish the Lyrics and Photo Lineup keep their cards on the host page only.
+- **Player bubbles** (emoji or photo) show on the TV and phones: lobby, turn order, answer reveals and vote results.
+- **Profile:** tap your bubble at the top of the phone. Bubble, language and colours, and team requests are in collapsible sections.
+- **Codenames nominations** only appear when the host has Codenames selected as the next game.
+- **Firebase rules:** republish `game-night-online.rules.json` for this release. Profiles are now readable by anyone with the room code so the TV can show bubbles.

@@ -1,6 +1,6 @@
-import { addItems, button, field, form, input, number, renderPublicGame,
+import { addItems, button, field, form, input, number, renderPublicGame, setProfiles,
   renderPublicMystery, select, wordGrid } from "../games/game-view.js";
-import { node } from "../games/profile.js";
+import { node, playerBubble } from "../games/profile.js";
 import { localText } from "../games/catalog.js";
 import { bilingual, preferences, roleText } from "./preferences.js";
 import { label } from "./experience.js";
@@ -26,12 +26,14 @@ export function createPlayerGames(reportError) {
     if (!session.scoreboard) return;
     const { round, mystery } = session.scoreboard;
     const language = preferences.language;
-    const mysteryKey = JSON.stringify([mystery ?? null, language]);
+    const faces = Object.entries(session.profiles ?? {}).map(([uid, face]) => [uid, face.emoji, face.colour, face.photo?.length]);
+    const mysteryKey = JSON.stringify([mystery ?? null, language, faces]);
     if (mysteryKey !== mysteryDisplay) {
       mysteryDisplay = mysteryKey;
+      setProfiles(session.profiles);
       renderPublicMystery(publicMystery, mystery, language);
     }
-    const roundKey = JSON.stringify([round ?? null, session.gameCard, session.action, session.sending, language]);
+    const roundKey = JSON.stringify([round ?? null, session.gameCard, session.action, session.sending, language, faces]);
     if (roundKey !== gameDisplay) {
       gameDisplay = roundKey;
       const ownAction = session.action?.id === round?.id && session.action?.tick === round?.tick;
@@ -40,6 +42,7 @@ export function createPlayerGames(reportError) {
         !ownAction && !session.sending;
       const privateBoard = round?.game === "codenames" && round.stage !== "complete" &&
         (session.gameCard?.id === round.id && session.gameCard.key || guessing);
+      setProfiles(session.profiles);
       renderPublicGame(publicGame, session.scoreboard, !privateBoard, language);
       renderGameControls(session, round);
     }
@@ -112,6 +115,107 @@ export function createPlayerGames(reportError) {
       }, field(bilingual(label, lang), entry)));
     };
 
+    if (round.kind === "party") {
+      const pair = (value) => Array.isArray(value) ? (lang === "zh" ? value[1] : value[0]) : value;
+      const big = (text) => privateGame.append(node("p", text, "private-prompt"));
+      const note = (text) => privateGame.append(node("p", text, "muted"));
+      const bubbles = (uids, onPick) => {
+        const list = node("div", undefined, "bubble-choices");
+        for (const other of uids) {
+          const choice = node("button");
+          choice.type = "button";
+          choice.className = "bubble-choice";
+          choice.append(playerBubble(round.players[other]?.name ?? "Player", session.profiles?.[other]));
+          choice.addEventListener("click", () => onPick(other));
+          list.append(choice);
+        }
+        privateGame.append(list);
+      };
+      const revealed = round.stage === "revealed";
+      switch (round.game) {
+        case "karaoke":
+          if (revealed) big(pair(round.revealed?.song));
+          else if (card.song) { note(label("Hum, whistle or tap this. No words!", "哼唱、吹口哨或打拍子，不能唱歌词！")); big(pair(card.song)); }
+          else note(label("Guess the song out loud!", "大声猜歌名！"));
+          break;
+        case "sketch":
+          if (card.details) {
+            note(label("Memorise these details. They disappear when you start describing.", "记住这些细节，开始描述后会消失。"));
+            addItems(privateGame, Object.values(card.details).map(pair));
+          } else if (card.role === "Witness" && round.stage === "describe") big(label("Describe what you saw from memory!", "凭记忆描述你看到的！"));
+          else if (card.role === "Artist") big(label("Draw what the witness describes.", "画出目击者描述的样子。"));
+          else note(label("Watch the witness and the artist.", "看看目击者和画手的表现。"));
+          break;
+        case "improv":
+        case "pitch": {
+          const prompt = round.game === "improv" ? round.card.letters.join(" · ")
+            : `${pair(round.card.object)} → ${pair(round.card.buyer)}`;
+          big(prompt);
+          if (round.stage === "rating" && card.role === "Judge") {
+            if (locked || round.rated?.[uid]) waiting(label("Score sent. Waiting for the others.", "已打分，等待其他人。"));
+            else {
+              note(label("How good was it? · 打几分？", "表演得怎么样？"));
+              const stars = node("div", undefined, "rating-buttons");
+              for (let count = 1; count <= 5; count++) stars.append(button("★".repeat(count), () => push({ kind: "rate", count })));
+              privateGame.append(stars);
+            }
+          } else if (card.role === "Performer" && round.stage === "playing") note(label("You're up! Perform when the host says go.", "轮到你了！主持人说开始就表演。"));
+          if (round.result) big(label(`Average ${round.result.average} / 5`, `平均 ${round.result.average} / 5 分`));
+          break;
+        }
+        case "hotseat":
+          big(pair(round.card.scene));
+          for (const [team, traps] of Object.entries(round.card.traps ?? {})) {
+            note(label(`${session.scoreboard.teams?.[team]?.name ?? "Team"} must avoid:`, `${session.scoreboard.teams?.[team]?.name ?? "队伍"} 不能：`));
+            addItems(privateGame, traps.map(pair));
+          }
+          break;
+        case "react":
+          if (revealed) big(label(`${round.players[round.revealed.holder]?.name} had the odd one: ${pair(round.revealed.odd)}`, `${round.players[round.revealed.holder]?.name} 拿到了特殊的：${pair(round.revealed.odd)}`));
+          else if (round.stage === "voting") {
+            const voting = round.players[uid]?.teamId !== round.card.team;
+            if (!voting) waiting(label("The other team is voting.", "另一队正在投票。"));
+            else if (locked || round.voted?.[uid]) waiting(label("Vote sent.", "已投票。"));
+            else {
+              note(label("Who had the odd one?", "谁拿到了特殊的？"));
+              bubbles(Object.keys(round.players).filter((other) => round.players[other].teamId === round.card.team), (target) => push({ kind: "suspect", target }));
+            }
+          } else if (round.players[uid]?.teamId === round.card.team) {
+            note(pair(round.card.text));
+            big(card.odd ? label(`You have the odd one: ${pair(card.item)}. Don't react!`, `你拿到的是特殊的：${pair(card.item)}。别露馅！`)
+              : label(`You have: ${pair(card.item)}`, `你拿到的是：${pair(card.item)}`));
+          } else note(label("Watch the other team closely. You'll vote on who had the odd one.", "仔细观察另一队，稍后投票。"));
+          break;
+        case "smuggle":
+          if (revealed) big(label(`${round.players[round.revealed.bluffer]?.name} was bluffing (${pair(round.revealed.decoy)})`, `${round.players[round.revealed.bluffer]?.name} 在装（${pair(round.revealed.decoy)}）`));
+          else if (card.role === "Volunteer") {
+            big(label(`Target: ${pair(round.card.target)}`, `目标：${pair(round.card.target)}`));
+            note(card.real ? label("You're feeling the real target. Describe it honestly.", "你摸到的是真目标，如实描述。")
+              : label(`You're feeling the decoy (${pair(card.feeling)}). Bluff!`, `你摸到的是假的（${pair(card.feeling)}），假装是目标！`));
+          } else if (round.stage === "voting") {
+            const voting = !round.card.volunteers.includes(uid) && round.players[uid]?.teamId !== round.players[round.card.volunteers[0]]?.teamId;
+            if (!voting) waiting(label("The other team is voting.", "另一队正在投票。"));
+            else if (locked || round.voted?.[uid]) waiting(label("Vote sent.", "已投票。"));
+            else {
+              note(label("Who is bluffing?", "谁在装？"));
+              bubbles(round.card.volunteers, (target) => push({ kind: "suspect", target }));
+            }
+          } else note(label(`Target: ${pair(round.card.target)}. Ask three questions, then vote on who's bluffing.`, `目标：${pair(round.card.target)}。问三个问题后投票谁在装。`));
+          break;
+        case "crabs":
+          note(label("Your team's secret signal:", "你们队的暗号："));
+          big(pair(card.signal));
+          break;
+        case "contact": {
+          const shown = round.card.shown ?? [];
+          big([...shown, ...Array(Math.max(0, round.card.letters - shown.length)).fill("_")].join(" "));
+          if (revealed) big(pair(round.revealed?.word));
+          else note(label("Give clues to words that start with these letters. Call “Contact, 1, 2, 3!”", "用以这些字母开头的词给提示，喊“Contact, 1, 2, 3!”"));
+          break;
+        }
+      }
+      return;
+    }
     if (round.kind === "answers") {
       privateGame.append(node("p", localText(round.question, lang), "private-prompt"));
       if (round.choices?.length) addItems(privateGame, round.choices.map((choice, index) => `${"ABCD"[index]} · ${localText(choice, lang)}`));

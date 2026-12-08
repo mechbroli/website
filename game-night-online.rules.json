@@ -109,7 +109,7 @@
             ".validate": false
           },
           "round": {
-            ".validate": "newData.hasChildren(['id', 'game']) && newData.child('id').val().matches(/^[a-f0-9-]{36}$/) && (newData.child('game').val() === 'imposter' || ((newData.child('game').val() === 'crops' || newData.child('game').val() === 'codenames' || newData.child('game').val() === 'charades' || newData.child('game').val() === 'whispers' || newData.child('game').val() === 'translation' || newData.child('game').val() === 'herd' || newData.child('game').val() === 'match' || newData.child('game').val() === 'who' || newData.child('game').val() === 'trivia' || newData.child('game').val() === 'heads') && newData.hasChildren(['tick','stage','players'])) || (newData.child('kind').val() === 'table' && newData.hasChildren(['tick','stage'])))"
+            ".validate": "newData.hasChildren(['id', 'game']) && newData.child('id').val().matches(/^[a-f0-9-]{36}$/) && (newData.child('game').val() === 'imposter' || ((newData.child('game').val() === 'crops' || newData.child('game').val() === 'codenames' || newData.child('game').val() === 'charades' || newData.child('game').val() === 'whispers' || newData.child('game').val() === 'translation' || newData.child('game').val() === 'herd' || newData.child('game').val() === 'match' || newData.child('game').val() === 'who' || newData.child('game').val() === 'trivia' || newData.child('game').val() === 'heads' || newData.child('game').val() === 'karaoke' || newData.child('game').val() === 'sketch' || newData.child('game').val() === 'improv' || newData.child('game').val() === 'pitch' || newData.child('game').val() === 'hotseat' || newData.child('game').val() === 'react' || newData.child('game').val() === 'smuggle' || newData.child('game').val() === 'crabs' || newData.child('game').val() === 'contact') && newData.hasChildren(['tick','stage','players'])) || (newData.child('kind').val() === 'table' && newData.hasChildren(['tick','stage'])))"
           },
           "mystery": {
             ".validate": "newData.hasChildren(['id','story','stage','names','vote','clues'])"
@@ -148,6 +148,9 @@
             "$other": {
               ".validate": false
             }
+          },
+          "next": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
           }
         },
         "roster": {
@@ -260,7 +263,7 @@
           ".validate": true
         },
         "profiles": {
-          ".read": "auth != null && root.child('gameNightGuests').child($code).child(auth.uid).exists()",
+          ".read": "auth != null",
           "$uid": {
             ".write": "auth != null && root.child('gameNightGuests').child($code).child(auth.uid).exists() && auth.uid === $uid && root.child('gameNightRooms').child($code).exists() && newData.exists()",
             ".validate": "newData.hasChildren(['colour','emoji'])",
@@ -290,7 +293,7 @@
               ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 200000"
             },
             "kind": {
-              ".validate": "newData.isString() && newData.val().matches(/^(clue|suspect|pass|word|correct|guess|pot|defend|steal|answer)$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^(clue|suspect|pass|word|correct|guess|pot|defend|steal|answer|rate)$/)"
             },
             "text": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"

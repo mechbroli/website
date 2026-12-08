@@ -19,6 +19,17 @@
       <h1 data-text="online-title">Play online</h1>
     </header>
 
+    <section id="rejoin-card" class="panel rejoin-card" aria-labelledby="rejoin-title" hidden>
+      <div id="rejoin-bubble"></div>
+      <div>
+        <h2 id="rejoin-title"></h2>
+        <p id="rejoin-help" class="muted"></p>
+      </div>
+      <div class="rejoin-actions">
+        <button type="button" id="rejoin-button"></button>
+        <button type="button" id="rejoin-forget" class="secondary"></button>
+      </div>
+    </section>
     <section id="portal" class="entry-grid" aria-label="Enter an online room">
       <a class="panel entry-card" href="../game-night-host/">
         <strong data-text="host-card">Host</strong>
@@ -71,7 +82,7 @@
 
     <div id="joined-room" hidden>
       <section class="panel room-header" aria-labelledby="joined-title">
-        <button type="button" class="secondary profile-button" data-page="profile" data-text="profile">Profile</button>
+        <button type="button" class="secondary profile-button" data-page="profile" id="profile-button" aria-label="Profile"><span id="profile-button-bubble"></span></button>
         <p id="joined-code" class="muted"></p>
         <p id="joined-phase" class="room-phase" aria-live="polite"></p>
         <h1 id="joined-title"></h1>
@@ -128,11 +139,24 @@
         <textarea id="player-notes" maxlength="16000" rows="10" aria-describedby="notes-caption"></textarea>
         <p id="notes-status" class="muted" aria-live="polite"></p>
       </section>
-      <section class="panel" data-screen="profile" aria-labelledby="profile-heading" hidden>
-        <h2 id="profile-heading" data-text="profile">Profile</h2>
-        <div data-appearance-settings></div>
-        <div id="profile-preview"></div>
-        <details class="profile-editor">
+      <section class="panel profile-screen" data-screen="profile" aria-labelledby="profile-heading" hidden>
+        <h2 id="profile-heading" class="visually-hidden" data-text="profile">Profile</h2>
+        <div class="profile-hero">
+          <div id="profile-preview"></div>
+          <div class="profile-hero-text">
+            <p id="player-team" class="team-chip"></p>
+            <p id="player-role" class="muted"></p>
+            <p id="profile-stats" class="profile-stats"></p>
+          </div>
+        </div>
+        <div class="profile-teammates">
+          <p class="muted" data-text="teammates">Teammates</p>
+          <div id="player-teammates" class="bubble-row"></div>
+        </div>
+        <span id="player-name" hidden></span>
+        <label id="nominate-label" class="nominate-card" hidden><span data-text="nominate">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
+        <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up Codenames.</p>
+        <details class="profile-section">
           <summary data-text="edit-bubble">Edit your player bubble</summary>
           <form id="edit-profile" class="form-row">
             <label><span data-text="emoji">Emoji</span> <select id="avatar-emoji"></select></label>
@@ -141,16 +165,15 @@
             <button id="save-profile" data-text="save-profile" type="submit">Save bubble · 保存</button>
           </form>
         </details>
-        <dl class="player-facts">
-          <div><dt data-text="name">Name</dt><dd id="player-name"></dd></div>
-          <div><dt data-text="team">Team</dt><dd id="player-team"></dd></div>
-          <div><dt data-text="role">Role</dt><dd id="player-role"></dd></div>
-          <div><dt data-text="teammates">Teammates</dt><dd id="player-teammates"></dd></div>
-        </dl>
-        <label><span data-text="request-team">Request a team</span> <select id="requested-team"></select></label>
-        <p class="muted team-help" data-text="team-help">Your host decides the final teams.</p>
-        <label id="nominate-label" hidden><span data-text="nominate">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
-        <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up Codenames.</p>
+        <details class="profile-section">
+          <summary data-text="language-colours">Language and colours</summary>
+          <div data-appearance-settings></div>
+        </details>
+        <details class="profile-section">
+          <summary data-text="request-team">Request a team</summary>
+          <label><span data-text="request-team">Request a team</span> <select id="requested-team"></select></label>
+          <p class="muted team-help" data-text="team-help">Your host decides the final teams.</p>
+        </details>
       </section>
 
       

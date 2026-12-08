@@ -36,7 +36,8 @@ import "./cards-data.js";
 export const translationDecks = globalThis.GAME_NIGHT_CARDS.translationDecks;
 
 
-export const interactiveGames = new Set(["imposter", "crops", "codenames", "charades", "whispers", "translation", "herd", "match", "who", "trivia", "heads"]);
+export const interactiveGames = new Set(["imposter", "crops", "codenames", "charades", "whispers", "translation", "herd", "match", "who", "trivia", "heads",
+  "karaoke", "sketch", "improv", "pitch", "hotseat", "react", "smuggle", "crabs", "contact"]);
 
 export function gameName(id, language) {
   const names = catalog[id]?.names;

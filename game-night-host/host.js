@@ -1,10 +1,10 @@
 import {
   changeRoom, connect, createRoom, endRoom, guestName, latestEntries, orderedTeams, recordPoints,
-  roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom
+  roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom, watchRoomDetail
 } from "./room.js";
 import { canProcess, controlGame, currentActions, processActions } from "../games/online-games.js";
 import { playerBubble } from "../games/profile.js";
-import { renderPublicGame, renderPublicMystery, showTimer } from "../games/game-view.js";
+import { renderPublicGame, renderPublicMystery, setProfiles, showTimer } from "../games/game-view.js";
 import { createGameControls } from "./host-games.js";
 import { renderTV } from "../games/tv-view.js";
 import { deliverLetters, letterRules, pendingLetters, saveLetterRules } from "../games/letters.js";
@@ -30,6 +30,9 @@ let previousPublicGame;
 let previousPublicMystery;
 let dragging;
 let previousTV;
+let tvProfilesWatch;
+let tvProfiles = {};
+let lastScoreboard;
 let workingLetters = false;
 let syncingPeople = false;
 let lettersKey;
@@ -374,11 +377,19 @@ function render(current) {
   roomSeen = true;
   sessionId = scoreboard.sessionId;
   if (view === "tv") {
-    const key = JSON.stringify(scoreboard);
+    if (!tvProfilesWatch) {
+      tvProfilesWatch = watchRoomDetail(roomCode, "profiles", (value) => {
+        tvProfiles = value ?? {};
+        previousTV = undefined;
+        if (lastScoreboard) render(lastScoreboard);
+      }, () => { /* Older rules hide profiles from the TV; names still show. */ });
+    }
+    lastScoreboard = scoreboard;
+    const key = JSON.stringify([scoreboard, tvProfiles]);
     if (key !== previousTV) {
       previousTV = key;
       byId("tv-stage").hidden = false;
-      renderTV(byId("tv-stage"), scoreboard, roomCode);
+      renderTV(byId("tv-stage"), scoreboard, roomCode, tvProfiles);
     }
     return;
   }
@@ -386,6 +397,7 @@ function render(current) {
   const publicGameKey = JSON.stringify([scoreboard.round ?? null, scoreboard.teams]);
   if (previousPublicGame !== publicGameKey) {
     previousPublicGame = publicGameKey;
+    setProfiles(room?.profiles);
     renderPublicGame(byId("public-game"), scoreboard);
   }
   const publicMysteryKey = JSON.stringify(scoreboard.mystery ?? null);

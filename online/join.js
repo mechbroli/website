@@ -6,7 +6,7 @@ import { createPlayerGames } from "./player-games.js";
 import { emojis, playerBubble, preparePhoto } from "../games/profile.js";
 import { select, showTimer } from "../games/game-view.js";
 import { createExperience, label, translatePage } from "./experience.js";
-import { appearanceControls, bilingual, preferences, roleText } from "./preferences.js";
+import { appearanceControls, bilingual, preferences, roleText, savedValue, storeValue } from "./preferences.js";
 import { createLetters } from "./letters-phone.js";
 
 const byId = (id) => document.getElementById(id);
@@ -146,6 +146,15 @@ function renderProfile(session) {
     teammatesNode.textContent = team ? label("No teammates yet", "暂无队友") : "—";
   }
   byId("player-team").textContent = team?.name ?? label("Unassigned", "待分配");
+  byId("profile-button-bubble").replaceChildren(playerBubble(name, session.profiles?.[uid]));
+  const ranked = orderedTeams(scoreboard).sort(([, a], [, b]) => b.score - a.score);
+  const place = ranked.findIndex(([id]) => id === teamId) + 1;
+  const sent = session.letterStatus?.sent ?? 0;
+  const received = Object.keys(session.mail ?? {}).length;
+  const facts = [];
+  if (team) facts.push(label(`${team.score} points · ${["1st", "2nd", "3rd"][place - 1] ?? `${place}th`} of ${ranked.length}`, `${team.score} 分 · 第 ${place} 名`));
+  facts.push(label(`${sent} letter${sent === 1 ? "" : "s"} sent · ${received} received`, `已传 ${sent} 张纸条 · 收到 ${received} 张`));
+  byId("profile-stats").replaceChildren(...facts.map((fact) => element("span", fact)));
 
 }
 
@@ -154,8 +163,10 @@ function renderRequest(session) {
   requestedTeam.disabled = session.pendingTeam !== undefined || orderedTeams(session.scoreboard).length === 0;
   const team = session.roster[session.uid]?.teamId;
   const nominee = byId("nominate-leader");
-  byId("nominate-label").hidden = !team;
-  byId("nominate-help").hidden = !team;
+  // Only ask for a nomination when the host has Codenames lined up next.
+  const nominating = Boolean(team) && session.scoreboard.next === "codenames" && !session.scoreboard.round;
+  byId("nominate-label").hidden = !nominating;
+  byId("nominate-help").hidden = !nominating;
   if (team) {
     const candidates = Object.entries(session.roster).filter(([, player]) => player.teamId === team && player.online);
     const choice = session.pendingNomination ?? session.nomination ?? "";
@@ -183,8 +194,17 @@ function render(session) {
   status("");
 }
 
+const lastRoomKey = "game-night:last-room";
+function rememberRoom(code, name) { storeValue(lastRoomKey, JSON.stringify({ code, name })); }
+function forgetRoom() { try { localStorage.removeItem(lastRoomKey); } catch { /* Storage may be blocked. */ } }
+function lastRoom() {
+  try { return JSON.parse(savedValue(lastRoomKey)) ?? null; } catch { return null; }
+}
+
 function openRoom(code, player) {
   active?.stop.forEach((stop) => stop());
+  rememberRoom(code, player.name);
+  byId("rejoin-card").hidden = true;
   const session = { ...player, code, stop: [], roster: {}, preference: "", card: null, profiles: {} };
   active = session;
   avatarPhoto.value = "";
@@ -200,6 +220,7 @@ function openRoom(code, player) {
     if (active !== session) return;
     session.stop.forEach((stop) => stop());
     active = undefined;
+    forgetRoom();
     byId("joined-room").hidden = true;
     byId("entry-header").hidden = true;
     byId("entry-preferences").hidden = true;
@@ -251,7 +272,10 @@ function openRoom(code, player) {
         avatarEmoji.value = saved?.emoji ?? emojis[0];
         bubbleColour.value = saved?.colour ?? "#f2dce3";
       }
-      if (session.scoreboard) renderProfile(session);
+      if (session.scoreboard) {
+        renderProfile(session);
+        if (!session.inBriefing) renderGames(session);
+      }
     }, playerError),
     watchRoomDetail(code, `nominations/${player.uid}`, (value) => {
       if (active !== session) return;
@@ -386,7 +410,59 @@ byId("join-room").addEventListener("submit", async (event) => {
   }
 });
 
+function showRejoin(saved) {
+  byId("rejoin-card").hidden = false;
+  byId("rejoin-bubble").replaceChildren(playerBubble(saved.name, {}));
+  byId("rejoin-title").textContent = label(`Rejoin room ${saved.code}`, `重新加入房间 ${saved.code}`);
+  byId("rejoin-help").textContent = label(`You were playing as ${saved.name}.`, `你上次的昵称是 ${saved.name}。`);
+  byId("rejoin-button").textContent = label(`Rejoin as ${saved.name}`, `以 ${saved.name} 重新加入`);
+  byId("rejoin-forget").textContent = label("Join a different room", "加入其他房间");
+}
+
+byId("rejoin-button").addEventListener("click", async () => {
+  const saved = lastRoom();
+  if (!saved) return;
+  byId("rejoin-button").disabled = true;
+  status("Rejoining… · 正在重新加入…");
+  try {
+    const player = await joinRoom(saved.code, saved.name);
+    openRoom(saved.code, player);
+  } catch (error) {
+    byId("rejoin-card").hidden = true;
+    forgetRoom();
+    showForm(saved.code);
+    nameField.value = saved.name;
+    status(error.message, true);
+  } finally {
+    byId("rejoin-button").disabled = false;
+  }
+});
+byId("rejoin-forget").addEventListener("click", () => {
+  forgetRoom();
+  byId("rejoin-card").hidden = true;
+  showForm("");
+});
+
 async function start() {
+  const saved = lastRoom();
+  // Go straight back into the last room when this phone is still a member of it.
+  if (!resumeCode && !inviteCode && saved?.code && roomCodePattern.test(saved.code)) {
+    status("Checking your last room… · 正在查找上次的房间…");
+    try {
+      const player = await joinedPlayer(saved.code);
+      const scoreboard = player && await readScoreboard(saved.code);
+      if (player && scoreboard) {
+        openRoom(saved.code, player);
+        joinButton.disabled = false;
+        return;
+      }
+      if (!scoreboard) forgetRoom();
+      else showRejoin(saved);
+    } catch {
+      showRejoin(saved);
+    }
+    status("");
+  } else if (inviteCode && saved?.code === inviteCode) nameField.value = saved.name ?? "";
   if (resumeCode || inviteCode) showForm(resumeCode || inviteCode);
   if (resumeCode && roomCodePattern.test(resumeCode)) {
     status("Rejoining… · 正在重新加入…");

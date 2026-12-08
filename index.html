@@ -3254,32 +3254,7 @@ function drawTimeline(events) {
   return { events: indices.map((i) => events[i]), clues: shuffle(clues), solution: [a, b, c, d] };
 }
 
-const sketchDetails = {
-  hat: [
-    ['🎩', ['Top hat', '高礼帽']], ['🧢', ['Baseball cap', '棒球帽']], ['👑', ['Crown', '皇冠']],
-    ['👒', ['Sun hat', '遮阳帽']], ['🪖', ['Helmet', '头盔']], ['🎓', ['Graduation cap', '学士帽']],
-  ],
-  glasses: [
-    ['round', ['Round glasses', '圆框眼镜']], ['square', ['Square glasses', '方框眼镜']],
-    ['none', ['No glasses', '没戴眼镜']], ['sunglasses', ['Sunglasses', '墨镜']],
-  ],
-  coat: [
-    ['#932b44', ['Red coat', '红色外套']], ['#286888', ['Blue coat', '蓝色外套']], ['#36764f', ['Green coat', '绿色外套']],
-    ['#75489a', ['Purple coat', '紫色外套']], ['#b98912', ['Yellow coat', '黄色外套']],
-  ],
-  pattern: [
-    ['stripes', ['Stripes', '条纹']], ['dots', ['Polka dots', '圆点']],
-    ['plain', ['Plain fabric', '纯色布料']], ['checks', ['Check pattern', '方格图案']],
-  ],
-  badge: [
-    ['★', ['Star badge', '星形徽章']], ['♥', ['Heart badge', '心形徽章']], ['◆', ['Diamond badge', '菱形徽章']],
-    ['●', ['Round badge', '圆形徽章']], ['▲', ['Triangle badge', '三角形徽章']],
-  ],
-  bag: [
-    ['👜', ['Handbag', '手提袋']], ['🎒', ['Backpack', '双肩包']], ['💼', ['Briefcase', '公文包']],
-    ['🧺', ['Basket', '篮子']], ['🛍️', ['Shopping bags', '购物袋']],
-  ],
-};
+const sketchDetails = bank.sketchDetails;
 
 function generate(game, options) {
   const gameId = game.id;
