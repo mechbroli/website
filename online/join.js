@@ -1,5 +1,5 @@
 import {
-  joinedPlayer, joinRoom, nominateLeader, orderedTeams, readScoreboard, requestTeam, roomCodePattern,
+  joinedPlayer, joinRoom, nominateLeader, orderedTeams, readScoreboard, renameGuest, requestTeam, roomCodePattern,
   savePlayerData, watchPlayerCard, watchRoom, watchRoomDetail, watchRoster, watchTeamRequest
 } from "../game-night-host/room.js";
 import { createPlayerGames } from "./player-games.js";
@@ -21,6 +21,7 @@ const joinButton = byId("join-button");
 const joinTeam = byId("join-team");
 const requestedTeam = byId("requested-team");
 let previewRequest = 0;
+let pickedUsername = "";
 let active;
 const experience = createExperience(render, (tab) => letters.viewing(tab === "letters"));
 const letters = createLetters();
@@ -77,16 +78,61 @@ async function previewTeams() {
   const selected = joinTeam.dataset.room === code ? joinTeam.value : "";
   joinTeam.disabled = true;
   fillTeamChoices(joinTeam, null, "");
-  if (!roomCodePattern.test(code)) return;
+  if (!roomCodePattern.test(code)) { renderNamePicker(null); return; }
   try {
     const scoreboard = await readScoreboard(code);
     if (request !== previewRequest) return;
+    renderNamePicker(scoreboard);
     fillTeamChoices(joinTeam, scoreboard, selected);
     joinTeam.disabled = orderedTeams(scoreboard).length === 0;
     joinTeam.dataset.room = code;
   } catch {
     // Joining reports any connection or room-code problem on submit.
   }
+}
+
+// Rooms made from a saved group list everyone's real name. Tap yours, then choose a display name.
+function renderNamePicker(scoreboard) {
+  const list = Object.entries(scoreboard?.guestList ?? {}).sort(([, a], [, b]) => a.localeCompare(b));
+  const picker = byId("name-picker");
+  picker.hidden = !list.length;
+  if (!list.length) { pickedUsername = ""; return; }
+  if (pickedUsername && !scoreboard.guestList[pickedUsername]) pickedUsername = "";
+  const playing = new Set(Object.values(scoreboard.people ?? {}).map((person) => person.username).filter(Boolean));
+  const choices = list.map(([key, real]) => {
+    const choice = element("button", real, "secondary name-choice");
+    choice.type = "button";
+    choice.setAttribute("aria-pressed", String(key === pickedUsername));
+    if (playing.has(key)) {
+      choice.dataset.playing = "";
+      choice.append(element("small", label("already joined", "已加入")));
+    }
+    choice.addEventListener("click", () => {
+      const previous = scoreboard.guestList[pickedUsername];
+      pickedUsername = key;
+      // Fill in the real name unless the player has typed their own nickname.
+      if (!nameField.dataset.typed || !nameField.value.trim() || nameField.value.trim() === previous) {
+        nameField.value = real;
+        delete nameField.dataset.typed;
+      }
+      renderNamePicker(scoreboard);
+    });
+    return choice;
+  });
+  const other = element("button", label("I’m not on the list", "名单上没有我"), "secondary name-choice name-choice-other");
+  other.type = "button";
+  other.setAttribute("aria-pressed", String(!pickedUsername));
+  other.addEventListener("click", () => {
+    if (nameField.value.trim() === scoreboard.guestList[pickedUsername]) nameField.value = "";
+    pickedUsername = "";
+    renderNamePicker(scoreboard);
+    nameField.focus();
+  });
+  byId("name-choices").replaceChildren(...choices, other);
+  const real = scoreboard.guestList[pickedUsername];
+  byId("name-picked").textContent = !real ? label("Tap your name, then choose how it shows on the TV.", "点你的名字，再填写在大屏上显示的昵称。")
+    : playing.has(pickedUsername) ? label(`${real} is already playing on another phone. Join, and your host can move you to this phone.`, `${real} 已在其他手机上。加入后，主持人可以把你转到这部手机。`)
+    : label(`Joining as ${real}. Change the nickname below if you like.`, `以 ${real} 的身份加入。可以修改下面的昵称。`);
 }
 
 function renderScores(session) {
@@ -141,13 +187,22 @@ function renderRole(session) {
 }
 
 function renderProfile(session) {
-  const { scoreboard, roster, uid, name } = session;
+  const { scoreboard, roster, uid } = session;
+  const name = roster[uid]?.name ?? session.name;
   const teamId = roster[uid]?.teamId;
   const team = scoreboard.teams?.[teamId];
   const teammates = team ? Object.entries(roster)
     .filter(([id, player]) => id !== uid && player.teamId === teamId)
     .sort(([, a], [, b]) => a.name.localeCompare(b.name)) : [];
   byId("player-name").textContent = name;
+  const real = scoreboard.guestList?.[roster[uid]?.username ?? session.username];
+  byId("player-username").hidden = !real;
+  byId("player-username").textContent = real ? label(`Playing as ${real}`, `真实身份：${real}`) : "";
+  const display = byId("display-name");
+  if (document.activeElement !== display && display.dataset.saved !== name) {
+    display.value = name;
+    display.dataset.saved = name;
+  }
   byId("profile-preview").replaceChildren(playerBubble(name, session.profiles?.[uid]));
   const teammatesNode = byId("player-teammates");
   if (teammates.length) {
@@ -205,7 +260,7 @@ function render(session) {
 }
 
 const lastRoomKey = "game-night:last-room";
-function rememberRoom(code, name) { storeValue(lastRoomKey, JSON.stringify({ code, name })); }
+function rememberRoom(code, name, username) { storeValue(lastRoomKey, JSON.stringify({ code, name, username })); }
 function forgetRoom() { try { localStorage.removeItem(lastRoomKey); } catch { /* Storage may be blocked. */ } }
 function lastRoom() {
   try { return JSON.parse(savedValue(lastRoomKey)) ?? null; } catch { return null; }
@@ -213,7 +268,7 @@ function lastRoom() {
 
 function openRoom(code, player) {
   active?.stop.forEach((stop) => stop());
-  rememberRoom(code, player.name);
+  rememberRoom(code, player.name, player.username);
   byId("rejoin-card").hidden = true;
   const session = { ...player, code, stop: [], roster: {}, preference: "", card: null, profiles: {} };
   active = session;
@@ -295,13 +350,13 @@ function openRoom(code, player) {
       session.nomination = value;
       if (session.scoreboard && !session.inBriefing) renderRequest(session);
     }, playerError),
-    ...Object.entries({ gameCard: "gameCards", mysteryCard: "mysteryCards", action: "inbox", ballot: "ballots", mail: "mail", letterStatus: "letterStatus" }).map(([key, path]) =>
+    ...Object.entries({ gameCard: "gameCards", mysteryCard: "mysteryCards", action: "inbox", ballot: "ballots", mail: "mail", letterStatus: "letterStatus", taskReport: "taskReports" }).map(([key, path]) =>
       watchRoomDetail(code, `${path}/${player.uid}`, (value) => {
         if (active !== session) return;
         session[key] = value;
         if (session.scoreboard) {
           if (key === "mail" || key === "letterStatus") { if (!session.inBriefing) letters.render(session); }
-          else if (key === "mysteryCard" || key === "gameCard" || key === "ballot") render(session);
+          else if (key === "mysteryCard" || key === "gameCard" || key === "ballot" || key === "taskReport") render(session);
           else if (!session.inBriefing) {
             renderRole(session);
             renderGames(session);
@@ -338,6 +393,12 @@ byId("edit-profile").addEventListener("submit", async (event) => {
   }
   save.disabled = true;
   try {
+    const wanted = byId("display-name").value.trim();
+    const current = session.roster[session.uid]?.name ?? session.name;
+    if (wanted && wanted !== current) {
+      session.name = await renameGuest(session.code, wanted);
+      rememberRoom(session.code, session.name, session.username);
+    }
     if (file) profile.photo = await preparePhoto(file);
     await savePlayerData(session.code, "profiles", profile);
     if (active === session) {
@@ -396,6 +457,7 @@ appearanceControls(() => {
 translatePage();
 
 codeField.addEventListener("input", previewTeams);
+nameField.addEventListener("input", () => { nameField.dataset.typed = ""; });
 requestedTeam.addEventListener("change", () => {
   if (active) savePreference(active, requestedTeam.value);
 });
@@ -405,14 +467,14 @@ byId("join-room").addEventListener("submit", async (event) => {
   if (joinButton.disabled) return;
   const code = codeField.value.trim().toUpperCase();
   if (!roomCodePattern.test(code)) {
-    status("Enter the 4–10 character code from your host. · 请输入主持人提供的房间码。", true);
+    status("Enter the room code from your host, like 4827. · 请输入主持人提供的房间码。", true);
     return;
   }
   const preferred = joinTeam.value;
   joinButton.disabled = true;
   status("Joining… · 正在加入…");
   try {
-    const player = await joinRoom(code, nameField.value);
+    const player = await joinRoom(code, nameField.value, pickedUsername);
     const session = openRoom(code, player);
     if (preferred) await savePreference(session, preferred);
   } catch (error) {
@@ -438,7 +500,7 @@ byId("rejoin-button").addEventListener("click", async () => {
   byId("rejoin-button").disabled = true;
   status("Rejoining… · 正在重新加入…");
   try {
-    const player = await joinRoom(saved.code, saved.name);
+    const player = await joinRoom(saved.code, saved.name, saved.username ?? "");
     openRoom(saved.code, player);
   } catch (error) {
     byId("rejoin-card").hidden = true;

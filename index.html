@@ -350,7 +350,7 @@ body.hosted-game .doors, body.hosted-game .picker { display: none !important; }
       <form class="door door-join" action="./online/index.html" method="get">
         <span class="door-mark" aria-hidden="true">入</span>
         <label for="door-code">Join a room</label>
-        <input id="door-code" name="join" maxlength="10" pattern="[A-Za-z0-9]{4,10}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" title="4–10 letters or digits" required>
+        <input id="door-code" name="join" maxlength="10" pattern="[A-Za-z0-9]{4,10}" inputmode="numeric" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. 4827" title="The room code from your host" required>
         <button type="submit">Join</button>
       </form>
     </div>

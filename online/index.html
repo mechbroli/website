@@ -42,8 +42,13 @@
         </summary>
         <form id="join-room" class="form-row">
           <label><span data-text="room-code">Room code</span>
-            <input id="join-code" type="text" maxlength="10" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
+            <input id="join-code" type="text" maxlength="10" inputmode="numeric" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
           </label>
+          <fieldset id="name-picker" class="name-picker" hidden>
+            <legend data-text="who-are-you">Who are you?</legend>
+            <div id="name-choices" class="name-choices"></div>
+            <p id="name-picked" class="muted"></p>
+          </fieldset>
           <label><span data-text="nickname">Nickname</span>
             <input id="nickname" type="text" maxlength="24" autocomplete="nickname" required>
           </label>
@@ -147,6 +152,7 @@
         <div class="profile-hero">
           <div id="profile-preview"></div>
           <div class="profile-hero-text">
+            <p id="player-username" class="username" hidden></p>
             <p id="player-team" class="team-chip"></p>
             <p id="player-role" class="muted"></p>
             <p id="profile-stats" class="profile-stats"></p>
@@ -160,12 +166,13 @@
         <label id="nominate-label" class="nominate-card" hidden><span data-text="nominate">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
         <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up Codenames.</p>
         <details class="profile-section">
-          <summary data-text="edit-bubble">Edit your player bubble</summary>
+          <summary data-text="edit-bubble">Edit your name and bubble</summary>
           <form id="edit-profile" class="form-row">
+            <label><span data-text="display-name">Display name</span> <input id="display-name" maxlength="24" autocomplete="nickname"></label>
             <label><span data-text="emoji">Emoji</span> <select id="avatar-emoji"></select></label>
             <label><span data-text="bubble-colour">Bubble colour</span> <input id="bubble-colour" type="color" value="#f2dce3"></label>
             <label><span data-text="upload-photo">Upload a photo</span> <input id="avatar-photo" type="file" accept="image/*"></label>
-            <button id="save-profile" data-text="save-profile" type="submit">Save bubble · 保存</button>
+            <button id="save-profile" data-text="save-profile" type="submit">Save · 保存</button>
           </form>
         </details>
         <details class="profile-section">

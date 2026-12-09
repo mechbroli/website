@@ -408,7 +408,7 @@ export function suggestedLeader(room, teamId) {
   return members.sort(([a, one], [b, two]) => tally.get(b) - tally.get(a) || (one.seat ?? 0) - (two.seat ?? 0))[0][0];
 }
 
-export function startGame(room, { id, game, options, seed, now, evidence, taskOrder }) {
+export function startGame(room, { id, game, options, seed, now, taskOrder }) {
   if (room.scoreboard.round) return "Close the current game first.";
   if (!Object.hasOwn(games, game)) return "Choose a game.";
   const mystery = room.scoreboard.mystery;
@@ -440,7 +440,7 @@ export function startGame(room, { id, game, options, seed, now, evidence, taskOr
     default: startTableGame(room, round, secret, options);
   }
   if (error) return error;
-  const missionError = attachMissions(room, id, evidence, taskOrder);
+  const missionError = attachMissions(room, id, game, taskOrder);
   if (missionError) return missionError;
   if (round.kind !== "party") room.roundSecret = secret;
   room.scoreboard.round = round;

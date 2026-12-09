@@ -1,5 +1,5 @@
 import {
-  changeRoom, connect, createRoom, endRoom, guestName, latestEntries, orderedTeams, recordPoints,
+  changeRoom, connect, createRoom, endRoom, guestName, transferPlayer, latestEntries, orderedTeams, recordPoints,
   roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom, watchRoomDetail
 } from "./room.js";
 import { canProcess, controlGame, currentActions, processActions } from "../games/online-games.js";
@@ -8,6 +8,8 @@ import { renderPublicGame, renderPublicMystery, setProfiles, showTimer } from ".
 import { createGameControls } from "./host-games.js";
 import { renderTV } from "../games/tv-view.js";
 import { deliverLetters, letterRules, pendingLetters, saveLetterRules } from "../games/letters.js";
+import { mysteryName } from "../games/mystery.js";
+import { clueCounts, deleteGroup, findGroup, parseGroup, saveGroup, savedGroups } from "./groups.js";
 
 const byId = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -251,6 +253,8 @@ function renderTeams(teams, players, entries) {
         move.value = id;
       });
       row.append(bubble, move);
+      const real = player.username ? room.scoreboard.guestList?.[player.username] : "";
+      if (real && real.toLowerCase() !== player.name.toLowerCase()) row.append(element("small", real, "muted"));
       const requested = room.teamRequests?.[uid];
       if (requested && requested !== id && room.scoreboard.teams[requested]) {
         row.append(element("small", `Requested ${room.scoreboard.teams[requested].name} · 申请此队`, "muted"));
@@ -294,11 +298,32 @@ function renderTeams(teams, players, entries) {
   if (focused) [...container.querySelectorAll("select")].find((control) => control.dataset.movePlayer === focused)?.focus();
 }
 
+// A guest whose real name is already playing on another phone waits for the host to approve the move.
+function claimFor(uid, guest, roster) {
+  if (!guest?.username || roster?.[uid]) return null;
+  const holder = Object.entries(roster ?? {}).find(([id, player]) => id !== uid && player.username === guest.username);
+  return holder ? holder[0] : null;
+}
+
+function guestChanges(current) {
+  const replaced = current.replaced ?? {};
+  const added = [];
+  const renamed = [];
+  for (const [uid, data] of Object.entries(guests ?? {})) {
+    if (replaced[uid]) continue;
+    const player = current.roster?.[uid];
+    if (!player) {
+      if (!claimFor(uid, data, current.roster)) added.push([uid, data]);
+    } else if (player.online && (guestName(data) !== player.name || (data.username ?? null) !== (player.username ?? null))) renamed.push([uid, data]);
+  }
+  added.sort(([uidA, a], [uidB, b]) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || uidA.localeCompare(uidB));
+  return { added, renamed };
+}
+
 async function assignGuests() {
   if (assigning || !online || !roomsHaveTeams()) return;
-  const pending = Object.entries(guests ?? {}).filter(([uid]) => !room.roster?.[uid])
-    .sort(([uidA, a], [uidB, b]) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || uidA.localeCompare(uidB));
-  if (!pending.length) return;
+  const { added, renamed } = guestChanges(room);
+  if (!added.length && !renamed.length) return;
   assigning = true;
   let saved = false;
   try {
@@ -306,11 +331,21 @@ async function assignGuests() {
       const teams = orderedTeams(current.scoreboard);
       if (!teams.length) return "Add a team before assigning joined players.";
       current.roster ??= {};
+      const changes = guestChanges(current);
       let cursor = current.assignmentCursor ?? Object.values(current.roster).filter((player) => player.online).length;
-      for (const [uid, data] of pending) {
+      for (const [uid, data] of changes.added) {
         if (current.roster[uid]) continue;
         current.roster[uid] = { name: guestName(data), teamId: teams[cursor % teams.length][0], online: true, seat: cursor + 1 };
+        if (data.username) current.roster[uid].username = data.username;
         cursor += 1;
+      }
+      // Display names change on phones; copy them to the roster and the mystery's name list.
+      for (const [uid, data] of changes.renamed) {
+        const player = current.roster[uid];
+        player.name = guestName(data);
+        if (data.username) player.username = data.username;
+        const names = current.scoreboard.mystery?.names;
+        if (names?.[uid]) names[uid] = mysteryName(player, current.scoreboard.guestList);
       }
       current.assignmentCursor = cursor;
     });
@@ -319,9 +354,30 @@ async function assignGuests() {
     status(errorMessage(error), true);
   } finally {
     assigning = false;
-    if (saved && pending.some(([uid]) => !room?.roster?.[uid])) return;
     if (saved) queueMicrotask(assignGuests);
   }
+}
+
+function renderClaims() {
+  const holder = byId("claims");
+  const claims = Object.entries(guests ?? {}).filter(([uid]) => !room.replaced?.[uid])
+    .map(([uid, data]) => [uid, data, claimFor(uid, data, room.roster)]).filter(([, , from]) => from);
+  const key = JSON.stringify([claims.map(([uid, , from]) => [uid, from]), Boolean(room.scoreboard.round)]);
+  if (holder.dataset.key === key) return;
+  holder.dataset.key = key;
+  holder.hidden = !claims.length;
+  holder.replaceChildren(...claims.map(([uid, data, from]) => {
+    const real = room.scoreboard.guestList?.[data.username] ?? data.username;
+    const row = element("div", undefined, "claim");
+    row.append(element("p", `${real} wants to switch to a new phone. Their team, bubble and any secret role will move with them. · ${real} 想换一部手机继续。`));
+    const approve = button("Move to new phone · 同意", `Move ${real} to the new phone`,
+      () => changeRoom(roomCode, (current) => transferPlayer(current, from, uid, data)));
+    approve.className = "";
+    approve.disabled = Boolean(room.scoreboard.round);
+    row.append(approve);
+    if (room.scoreboard.round) row.append(element("small", "Available after this game · 本局结束后可操作", "muted"));
+    return row;
+  }));
 }
 
 function roomsHaveTeams() {
@@ -428,6 +484,7 @@ function render(current) {
   renderLetterSettings(scoreboard);
   renderScoringSettings(scoreboard);
   assignGuests();
+  renderClaims();
   handleActions();
   handleLetters();
   syncPeople();
@@ -437,14 +494,14 @@ function render(current) {
 async function syncPeople() {
   if (!online || syncingPeople || busy || !room) return;
   const wanted = Object.fromEntries(Object.entries(room.roster ?? {}).filter(([, player]) => player.online)
-    .map(([uid, { name, teamId }]) => [uid, { name, teamId }]));
+    .map(([uid, { name, teamId, username }]) => [uid, username ? { name, teamId, username } : { name, teamId }]));
   const sorted = (value) => JSON.stringify(Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b)));
   if (sorted(wanted) === sorted(room.scoreboard.people)) return;
   syncingPeople = true;
   try {
     await changeRoom(roomCode, (current) => {
       const people = Object.fromEntries(Object.entries(current.roster ?? {}).filter(([, player]) => player.online)
-        .map(([uid, { name, teamId }]) => [uid, { name, teamId }]));
+        .map(([uid, { name, teamId, username }]) => [uid, username ? { name, teamId, username } : { name, teamId }]));
       if (sorted(people) === sorted(current.scoreboard.people)) return "unchanged";
       current.scoreboard.people = people;
     });
@@ -542,8 +599,109 @@ onSubmit("create-room", async () => {
   const title = byId("room-title").value.trim();
   if (!title) throw new Error("Enter a name for this game night.");
   const mode = document.querySelector('input[name="room-mode"]:checked').value;
-  openRoom(await createRoom(title, mode, byId("custom-code").value));
+  const group = byId("room-group").value ? findGroup(byId("room-group").value) : null;
+  openRoom(await createRoom(title, mode, byId("custom-code").value, group));
 });
+
+// ---- Saved groups: guest lists and clue sheets kept in this browser ----
+function describeGroup(group) {
+  const guests = Object.keys(group.guests).length;
+  const clues = Object.keys(group.clues).length;
+  return `${guests} guest${guests === 1 ? "" : "s"} · ${clues} clue${clues === 1 ? "" : "s"}`;
+}
+
+function downloadGroup(text, title) {
+  const link = element("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  link.download = `${title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "group"}.txt`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function localButton(text, label, action) {
+  const node = element("button", text, "secondary");
+  node.type = "button";
+  node.setAttribute("aria-label", label);
+  node.addEventListener("click", action);
+  return node;
+}
+
+function renderGroups() {
+  const groups = savedGroups().map(({ text }) => ({ text, group: parseGroup(text) }));
+  const choice = byId("room-group");
+  const selected = choice.value;
+  choice.replaceChildren(new Option("No guest list · 不使用名单", ""), ...groups.map(({ group }) => new Option(group.title, group.title)));
+  choice.value = groups.some(({ group }) => group.title === selected) ? selected : "";
+  byId("group-list").replaceChildren(...groups.map(({ text, group }) => {
+    const row = element("div", undefined, "group-row");
+    const info = element("div");
+    info.append(element("strong", group.title), element("small", describeGroup(group), "muted"));
+    row.append(info,
+      localButton("Edit · 编辑", `Edit ${group.title}`, () => { byId("group-text").value = text; checkGroupText(); byId("group-text").focus(); }),
+      localButton("Export · 导出", `Export ${group.title}`, () => downloadGroup(text, group.title)),
+      localButton("Delete · 删除", `Delete ${group.title}`, () => {
+        if (!confirm(`Delete the saved group “${group.title}” from this browser? Export it first if you want a copy.`)) return;
+        deleteGroup(group.title);
+        renderGroups();
+      }));
+    return row;
+  }));
+  if (!groups.length) byId("group-list").append(element("p", "No saved groups yet. Paste a sheet below or import a .txt file. · 还没有保存的名单。", "muted"));
+  showGroupSummary();
+}
+
+function showGroupSummary() {
+  const title = byId("room-group").value;
+  const group = title ? findGroup(title) : null;
+  byId("group-summary").hidden = !group;
+  if (!group) return;
+  const counts = clueCounts(group);
+  const without = Object.entries(counts).filter(([, count]) => !count).map(([key]) => group.guests[key]);
+  byId("group-summary").textContent = `${group.title}: ${describeGroup(group)}. Joining phones will tap their name from this list.` +
+    (without.length ? ` No clues yet for ${without.join(", ")}.` : "");
+}
+
+function checkGroupText() {
+  const text = byId("group-text").value;
+  if (!text.trim()) { byId("group-check").textContent = ""; return; }
+  const group = parseGroup(text);
+  byId("group-check").textContent = [`${group.title || "No title yet"} · ${describeGroup(group)}`, ...group.warnings.slice(0, 3)].join(" · ");
+}
+
+byId("group-text").addEventListener("input", checkGroupText);
+byId("group-file").addEventListener("change", async (event) => {
+  const file = event.currentTarget.files[0];
+  if (!file) return;
+  byId("group-text").value = await file.text();
+  event.currentTarget.value = "";
+  checkGroupText();
+});
+byId("group-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  try {
+    const group = saveGroup(byId("group-text").value);
+    renderGroups();
+    byId("room-group").value = group.title;
+    byId("room-title").value = group.title;
+    showGroupSummary();
+    status(`Saved ${group.title}: ${describeGroup(group)}. · 已保存。`);
+  } catch (error) {
+    status(error.message, true);
+  }
+});
+byId("room-group").addEventListener("change", () => {
+  if (byId("room-group").value) byId("room-title").value = byId("room-group").value;
+  showGroupSummary();
+});
+// Typing a saved group's name picks that group.
+byId("room-title").addEventListener("input", () => {
+  const group = findGroup(byId("room-title").value);
+  if (group) byId("room-group").value = group.title;
+  showGroupSummary();
+});
+renderGroups();
 
 onSubmit("scoring-settings", async () => {
   const placings = byId("scoring-mode").value === "placings";

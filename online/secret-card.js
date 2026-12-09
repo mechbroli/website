@@ -55,10 +55,13 @@ export function describeSecret(session) {
   }
   const mission = session.mysteryCard?.mission;
   if (!secret && mission?.roundId === round.id) {
-    secret = { ...base, role: label("Secret task", "秘密任务"), main: localText(mission.text, lang), note: label("Do it during this game without getting caught.", "在本局中完成，别被发现。") };
+    const done = session.taskReport === round.id;
+    secret = { ...base, kind: "task", role: label("Secret task", "秘密任务"), main: localText(mission.text, lang),
+      note: done ? label("Reported done ✓", "已报告完成 ✓") : label("Do it during this game without getting caught, then tap Done.", "在本局中完成，别被发现，然后点“完成”。"),
+      actions: [{ kind: "task", text: done ? label("Done ✓", "已完成 ✓") : label("Done", "完成"), disabled: done }] };
   }
   if (!secret) return null;
-  secret.key = JSON.stringify([round.id, secret.role, secret.main, secret.lines, secret.note, secret.actions.map((action) => [action.text, action.disabled])]);
+  secret.key = JSON.stringify([round.id, secret.role, secret.main, secret.lines, secret.actions.map((action) => action.kind === "task" ? "task" : [action.text, action.disabled]), secret.kind === "task" ? null : secret.note]);
   return secret;
 }
 

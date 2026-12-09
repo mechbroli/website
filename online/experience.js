@@ -15,8 +15,9 @@ const text = {
   "room-code": ["Room code", "房间码"], nickname: ["Nickname", "昵称"], "preferred-team": ["Preferred team", "想加入的队伍"],
   emoji: ["Emoji", "表情"], "bubble-colour": ["Bubble colour", "名字颜色"], "upload-photo": ["Upload a photo", "上传照片"],
   "request-team": ["Request a team", "申请加入队伍"], name: ["Name", "名字"], team: ["Team", "队伍"], role: ["Role", "身份"],
-  teammates: ["Teammates", "队友"], "join-room": ["Join room", "加入房间"], "save-profile": ["Save bubble", "保存"],
-  "edit-bubble": ["Edit your player bubble", "自定义玩家头像"], "use-emoji": ["Use emoji", "使用表情"],
+  teammates: ["Teammates", "队友"], "join-room": ["Join room", "加入房间"], "save-profile": ["Save", "保存"],
+  "edit-bubble": ["Edit your name and bubble", "修改昵称和头像"], "display-name": ["Display name", "显示的昵称"],
+  "who-are-you": ["Who are you?", "你是谁？"], "use-emoji": ["Use emoji", "使用表情"],
   "local-games": ["Local games", "本地游戏"], "online-title": ["Play online", "在线游戏"],
   "host-card": ["Host", "主持"], "host-help": ["Create or resume a room, manage teams and keep score.", "创建或继续房间、管理队伍并记分。"],
   "join-card": ["Join", "加入"], "join-help": ["Enter the room code from your host.", "输入主持人提供的房间码。"],
@@ -33,9 +34,9 @@ export function translatePage() {
 }
 
 const roleSummary = {
-  Imposter: ["Complete a secret task during each game. Each success removes one removable clue.", "每局完成一项秘密任务。每成功一次，就会隐藏一条可隐藏的线索。"],
+  Imposter: ["Complete a secret task during each game and tap “Done” on your phone. Each success destroys a clue about you.", "每局完成一项秘密任务，然后在手机上点“完成”。每成功一次，就会销毁一条关于你的线索。"],
   Detective: ["You’ll privately learn the types of successful secret tasks. Collect evidence and vote at the end.", "你会私下得知成功的秘密任务类型。收集线索并在最后投票。"],
-  Civilian: ["Play the games, look for clues, and rank three suspects when the final vote opens.", "参加游戏、寻找线索，最终投票时选出三位嫌疑人。"]
+  Civilian: ["Play the games, look for clues, and rank your suspects when the final vote opens.", "参加游戏、寻找线索，最终投票时选出你的嫌疑人。"]
 };
 
 export function createExperience(rerender, onTab) {
@@ -165,14 +166,14 @@ export function createExperience(rerender, onTab) {
       panel.append(node("h3", label("Mystery Night", "推理之夜")));
       addItems(panel, [
         label("Read the story and reveal your own role when the host starts the mystery. Keep it private.", "主持人开启推理后，阅读故事并查看自己的秘密身份。"),
-        label("Imposters get a new task each game. Each successful task hides one removable clue.", "内鬼每局有新任务。每成功一次，就隐藏一条可隐藏的线索。"),
-        mystery?.clues === "removable"
-          ? label("There are two removable clues each game. Evidence lists every clue that survived.", "每局有两条可隐藏的线索。留下的线索会显示在「线索」页。")
-          : label("Each game can release one guaranteed clue and two removable clues. Check Evidence between games.", "每局可公布一条必发线索和两条可隐藏的线索。请在局间查看「线索」。"),
-        label("The detective privately learns the type of each successful task.", "侦探会私下得知每项成功任务的类型。"),
+        label("Imposters get a secret task each game and tap “Done” on their phone when they’ve pulled it off. Each finished task destroys a clue.", "内鬼每局有秘密任务，完成后在手机上点“完成”。每完成一个，就销毁一条线索。"),
+        mystery?.clues === "sheet"
+          ? label("After each game, clues about the imposters appear on the TV and in Evidence. They start vague and get sharper. Some only make sense once you translate them or say them aloud.", "每局结束后，关于内鬼的线索会出现在大屏和「线索」页。线索由模糊到明确，有的需要翻译或读出声才能看懂。")
+          : label("After each game, the clues that survived appear on the TV and in Evidence.", "每局结束后，留下的线索会出现在大屏和「线索」页。"),
+        label("If there’s a detective, they privately learn the type of each finished task.", "如果有侦探，侦探会私下得知每项完成任务的类型。"),
         mystery?.vote === "equal"
-          ? label("At the end, secretly pick three different suspects. Each pick gets one point.", "最后匿名选择三位不同的嫌疑人，每人获得一分。")
-          : label("At the end, secretly rank three different suspects. Your picks are worth 3, 2 and 1 points.", "最后匿名排列三位不同的嫌疑人，依次获得三分、两分和一分。")
+          ? label("At the end, secretly pick your suspects. Each pick gets one point.", "最后匿名选出嫌疑人，每人获得一分。")
+          : label("At the end, secretly rank your suspects. The first pick is worth the most points.", "最后匿名排列嫌疑人，第一位得分最高。")
       ]);
     } else if (!activeGame) {
       panel.append(node("p", label("The host picks the next game. Its rules will appear here at the start of the round.", "主持人选择下一局。游戏规则会在开局时出现在这里。")));

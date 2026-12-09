@@ -42,12 +42,31 @@
         <label>Game night name · 活动名称
           <input id="room-title" maxlength="48" value="Family Game Night" required>
         </label>
+        <label>Guest group · 宾客名单
+          <select id="room-group"><option value="">No guest list · 不使用名单</option></select>
+        </label>
         <label>Custom join code (optional) · 自定义房间码（选填）
-          <input id="custom-code" maxlength="10" pattern="[A-Za-z0-9]{4,10}" placeholder="e.g. TROPHY" autocomplete="off" title="4–10 English letters or digits">
+          <input id="custom-code" maxlength="6" pattern="[0-9]{4,6}" inputmode="numeric" placeholder="e.g. 2027" autocomplete="off" title="4–6 digits">
         </label>
         <button type="submit" disabled>Create room · 创建</button>
         </div>
+        <p id="group-summary" class="muted" hidden></p>
       </form>
+      <details id="group-manager" class="group-manager">
+        <summary>Saved groups and clue sheets · 宾客名单与线索表</summary>
+        <p class="muted">A saved group gives joining phones a list of real names to tap, and gives Mystery Night a clue sheet to draw from. Groups are kept in this browser only. Export one to keep a copy or move it to another computer.</p>
+        <div id="group-list" class="group-list"></div>
+        <form id="group-form">
+          <label>Group sheet · 名单与线索表
+            <textarea id="group-text" rows="12" spellcheck="false" placeholder="Title: Bran Fam Game Night&#10;Guests: Brandon, Kevin, May&#10;&#10;## Brandon&#10;1. A vague clue&#10;4. A sharp clue"></textarea>
+          </label>
+          <p id="group-check" class="muted"></p>
+          <div class="game-actions">
+            <button type="submit">Save group · 保存</button>
+            <label class="button secondary file-button">Import a .txt file · 导入<input id="group-file" type="file" accept=".txt,text/plain" hidden></label>
+          </div>
+        </form>
+      </details>
       <a id="resume" hidden>Resume last room · 继续上次房间</a>
     </section>
 
@@ -89,6 +108,7 @@
             <button type="submit">+ Add team · 添加队伍</button>
           </form>
         </div>
+        <div id="claims" class="claims" hidden></div>
         <div id="teams" class="team-columns"></div>
         <details class="in-person">
           <summary>Add an in-person player · 添加现场玩家</summary>

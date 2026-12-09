@@ -263,14 +263,16 @@ export function renderPublicMystery(target, mystery, lang) {
   target.append(node("h2", t("The Mystery", "推理之夜")), node("p", displayText(mystery.story, lang), "story"));
   const reports = Object.values(mystery.reports ?? {}).sort((a, b) => a.number - b.number);
   if (lang && !reports.length) target.append(node("p", t("Recovered clues will appear here after each game.", "每局结束后，获得的线索会出现在这里。"), "muted"));
-  for (const { game, gameId, number: order, success, destroyed, clues } of reports) {
+  for (const { game, gameId, number: order, round: played, bonus, success, destroyed, clues } of reports) {
     const report = node("details", undefined, "mystery-report");
     report.open = order === reports.length;
     const title = gameId ? gameName(gameId, lang) : game;
     const found = clues?.length ?? 0;
     const lost = destroyed ?? success;
-    report.append(node("summary", t(`Round ${order} · ${title}: ${found} clue${found === 1 ? "" : "s"} recovered${lost ? `, ${lost} destroyed by secret tasks` : ""}`,
-      `第 ${order} 局 · ${title}：获得 ${found} 条线索${lost ? `，${lost} 条被秘密任务销毁` : ""}`)));
+    const number = played ?? order;
+    report.append(node("summary", bonus ? t("Bonus clue from the host", "主持人发放的额外线索")
+      : t(`Round ${number} · ${title}: ${found} clue${found === 1 ? "" : "s"} recovered${lost ? `, ${lost} destroyed by secret tasks` : ""}`,
+        `第 ${number} 局 · ${title}：获得 ${found} 条线索${lost ? `，${lost} 条被秘密任务销毁` : ""}`)));
     if (clues) {
       const list = node("ul", undefined, "game-list evidence-list");
       clues.forEach((clue) => list.append(node("li", displayText(clue, lang))));

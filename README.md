@@ -60,3 +60,31 @@ Deploy the optional job only if the Firebase project supports scheduled Cloud Fu
 - **Letter limit per game or per night:** in **Secret letters**, choose whether the limit refills after each game.
 - **Mystery clues written in advance:** in the Mystery Night lineup, type each game's clues under it. They fill in the evidence when the game starts and move with the game if you reorder. Phones keep every recovered clue under **Evidence**, and the TV shows the clues recovered after each round. Untick **Show recovered clues on the TV** to turn that off.
 - **Firebase rules:** republish `game-night-online.rules.json` for this release.
+
+## What's new: guest lists, clue sheets and easier Mystery Night
+
+- **4-digit room codes:** new rooms get a code like 4827, and phones show a number pad. Older letter codes still work through invite links.
+- **Saved groups:** under **Saved groups and clue sheets** on the setup screen, paste or import a group sheet (a .txt file) and save it. Choose the group when creating a room, or name the room after it. Groups are kept in this browser only. Use **Export** to keep a copy.
+- **Pick your name:** in a room made from a group, joining phones tap their real name and then choose a display name. A name that's already joined shows as taken. If someone joins as a taken name from a new phone, the host page shows **Move to new phone**, which moves their team, bubble and secret role across (between games).
+- **Display names:** players change their display name any time under **Profile → Edit your name and bubble**. The host page and the mystery vote also show the real name, e.g. "The Plum (Brandon)".
+- **Mystery Night setup:** 3 players can start, 1 imposter is allowed, and the detective is optional. **Roles** can be random and hidden from the host too (the default), random and shown to the host, or chosen by the host.
+- **Clues from the clue sheet:** with a group's clue sheet, the clues after each game are picked automatically about whoever the imposters are, from vague to sharp. Choose 0–3 clues per game. Each secret task an imposter finishes destroys their next clue. **Give a clue now** releases the next clue from the sheet or posts one you write on the spot.
+- **Without a clue sheet:** write up to three clues under each game in the lineup, or none. No game waits for clues any more.
+- **Secret tasks:** imposters tap **Done** on their phone. With hidden roles, the host page only shows how many tasks were reported done.
+- **Firebase rules:** republish `game-night-online.rules.json` for this release.
+
+### Clue sheet format
+
+```
+Title: Bran Fam Game Night
+Guests: Brandon, Kevin, May
+
+## Brandon
+1. A vague clue that fits a few people.
+4. A sharp clue.
+
+## Brandon + Theresa
+2. A decoy that fits either of them.
+```
+
+Numbers are stages: 1 vague, 2 decoy, 3 poem or tie-breaker, 4 sharp. Lines under a clue belong to it, which suits poems. Write `English || 中文` for a clue in both languages. Lines starting with `#` are notes for the host. Keep clue sheets out of the website folder: anything uploaded to GitHub Pages can be read by anyone.

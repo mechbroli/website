@@ -7,6 +7,7 @@ import { createSecretCard } from "./secret-card.js";
 import { bilingual, preferences, roleText } from "./preferences.js";
 import { label } from "./experience.js";
 import { savePlayerData } from "../game-night-host/room.js";
+import { ballotSize } from "../games/mystery.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -15,6 +16,7 @@ export function createPlayerGames(reportError) {
   const privateGame = byId("phone-controls");
   const secretCard = createSecretCard((kind) => {
     const round = previousSession?.scoreboard?.round;
+    if (kind === "task") { if (previousSession && round) reportTask(previousSession, round); return; }
     if (previousSession && round) send(previousSession, round, { kind });
   });
   // Tapping the word on the card panel opens it full screen again.
@@ -58,7 +60,7 @@ export function createPlayerGames(reportError) {
     }
     secretCard.update(session);
     const mysteryControlKey = JSON.stringify([mystery?.id, mystery?.stage, mystery?.vote, round?.id,
-      session.mysteryCard, session.ballot, session.sendingBallot, language]);
+      session.mysteryCard, session.ballot, session.sendingBallot, session.taskReport, mystery?.names, language]);
     if (mysteryControlKey !== mysteryControls) {
       mysteryControls = mysteryControlKey;
       renderMysteryControls(session, mystery);
@@ -334,16 +336,33 @@ export function createPlayerGames(reportError) {
     }
   }
 
+  // An imposter says they finished this game's secret task. The host page counts it when the game closes.
+  async function reportTask(session, round) {
+    if (session.reportingTask) return;
+    session.reportingTask = true;
+    try {
+      await savePlayerData(session.code, "taskReports", round.id);
+    } catch {
+      reportError("Couldn’t report your task. Tell the host instead. · 无法报告，请直接告诉主持人。");
+    } finally {
+      session.reportingTask = false;
+      if (previousSession === session) { mysteryControls = undefined; render(session); }
+    }
+  }
+
   async function castBallot(session, mystery, picks) {
-    if (new Set(picks).size !== 3) {
-      reportError("Choose three different suspects. · 请选择三位不同的嫌疑人。");
+    if (new Set(picks).size !== picks.length || picks.some((pick) => !pick)) {
+      reportError("Choose different suspects. · 请选择不同的嫌疑人。");
       return;
     }
     session.sendingBallot = true;
     render(session);
     try {
       const [first, second, third] = picks;
-      await savePlayerData(session.code, "ballots", { id: mystery.id, first, second, third });
+      const ballot = { id: mystery.id, first };
+      if (second) ballot.second = second;
+      if (third) ballot.third = third;
+      await savePlayerData(session.code, "ballots", ballot);
     } catch {
       reportError("Couldn’t save your ballot. Voting may have closed. · 无法保存投票。");
     } finally {
@@ -362,6 +381,8 @@ export function createPlayerGames(reportError) {
     privateMystery.append(node("h2", label(`Mystery role · ${role}`, `推理身份 · ${role}`)));
     if (card.mission?.roundId === session.scoreboard.round?.id && card.mission) {
       privateMystery.append(node("p", label("Your secret task", "你的秘密任务"), "muted"), node("p", localText(card.mission.text, lang), "private-prompt"));
+      if (session.taskReport === card.mission.roundId) privateMystery.append(node("p", label("Reported done ✓", "已报告完成 ✓"), "your-turn"));
+      else privateMystery.append(button(label("Done — I did my task", "完成了秘密任务"), () => reportTask(session, session.scoreboard.round)));
     }
     if (card.notes) {
       const details = node("details", undefined, "mystery-report");
@@ -376,7 +397,7 @@ export function createPlayerGames(reportError) {
       return;
     }
     const choices = [["", label("Choose a suspect", "选择嫌疑人")], ...Object.entries(mystery.names).filter(([id]) => id !== session.uid)];
-    const picks = [label("First", "第一"), label("Second", "第二"), label("Third", "第三")].map((rank, index) => {
+    const picks = [label("First", "第一"), label("Second", "第二"), label("Third", "第三")].slice(0, ballotSize(mystery)).map((rank, index) => {
       const choice = select(choices);
       choice.required = true;
       const weight = mystery.vote === "ranked" ? 3 - index : 1;

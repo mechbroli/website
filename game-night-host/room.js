@@ -11,7 +11,6 @@ const app = initializeApp({
 });
 const auth = getAuth(app);
 const database = getDatabase(app);
-const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const roomCodePattern = /^[A-Z0-9]{4,10}$/;
 let userPromise;
 
@@ -38,38 +37,35 @@ export function watchConnection(callback) {
   return onValue(ref(database, ".info/connected"), (snapshot) => callback(snapshot.val() === true));
 }
 
-export async function createRoom(title, mode = "regular", customCode = "") {
+export async function createRoom(title, mode = "regular", customCode = "", group = null) {
   const user = await connect();
-  const code = customCode.trim().toUpperCase() ||
-    Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => alphabet[byte % alphabet.length]).join("");
-  validateCode(code);
+  const custom = customCode.trim().toUpperCase();
+  if (custom) validateCode(custom);
   const createdAt = Date.now();
   const sessionId = crypto.randomUUID();
-  const result = await runTransaction(roomRef(code), (current) => {
-    if (current) return;
-    return {
-      host: user.uid,
-      createdAt,
-      lastActiveAt: serverTimestamp(),
-      scoreboard: {
-        sessionId, title, mode,
-        teams: {
-          red: { name: "Red Team", score: 0, order: 1 },
-          blue: { name: "Blue Team", score: 0, order: 2 }
-        }
-      }
-    };
-  }, { applyLocally: false }).catch((error) => {
-    if (customCode && /permission.denied/i.test(String(error.code ?? error.message))) {
-      return get(child(roomRef(code), "scoreboard")).then((snapshot) => {
-        if (snapshot.exists()) throw new Error("That room code is already in use. · 此房间码已被使用。");
-        throw error;
-      });
+  const scoreboard = {
+    sessionId, title, mode,
+    teams: {
+      red: { name: "Red Team", score: 0, order: 1 },
+      blue: { name: "Blue Team", score: 0, order: 2 }
     }
-    throw error;
-  });
-  if (!result.committed) throw new Error("That room code is already in use. · 此房间码已被使用。");
-  return code;
+  };
+  if (group?.guests && Object.keys(group.guests).length) scoreboard.guestList = group.guests;
+  const fresh = { host: user.uid, createdAt, lastActiveAt: serverTimestamp(), scoreboard };
+  if (group?.clues && Object.keys(group.clues).length) fresh.mysteryBank = { clues: group.clues };
+  // New rooms get a simple 4-digit code. If one is taken (or belongs to someone else), try another.
+  for (let attempt = 0; attempt < (custom ? 1 : 25); attempt++) {
+    const code = custom || String(crypto.getRandomValues(new Uint32Array(1))[0] % 9000 + 1000);
+    const result = await runTransaction(roomRef(code), (current) => {
+      if (current) return;
+      return fresh;
+    }, { applyLocally: false }).catch((error) => {
+      if (/permission.denied/i.test(String(error.code ?? error.message))) return { committed: false };
+      throw error;
+    });
+    if (result.committed) return code;
+  }
+  throw new Error(custom ? "That room code is already in use. · 此房间码已被使用。" : "Couldn’t find a free room code. Try again. · 请重试。");
 }
 
 export async function endRoom(code) {
@@ -96,7 +92,7 @@ export function watchGuests(code, receive, reject) {
   return onValue(guestsRef(code), (snapshot) => receive(snapshot.val() ?? {}), reject);
 }
 
-export async function joinRoom(code, nickname) {
+export async function joinRoom(code, nickname, username = "") {
   const name = nickname.trim();
   if (!name || name.length > 24) throw new Error("Enter a nickname with 1–24 characters. · 请输入昵称。");
   const room = roomRef(code);
@@ -105,23 +101,36 @@ export async function joinRoom(code, nickname) {
   if (!scoreboard) throw new Error("No room matches that code. · 找不到该房间。");
   const membership = child(guestsRef(code), user.uid);
   const existing = (await get(membership)).val();
-  if (existing) return { uid: user.uid, name: guestName(existing), sessionId: scoreboard.sessionId };
-  if (scoreboard.mode === "mystery" && scoreboard.mystery) {
+  if (existing) return { uid: user.uid, name: guestName(existing), username: existing.username, sessionId: scoreboard.sessionId };
+  const listed = username && scoreboard.guestList?.[username];
+  if (scoreboard.mode === "mystery" && scoreboard.mystery && !listed) {
     throw new Error("This mystery has already begun. · 推理之夜已经开始。");
   }
-  const result = await runTransaction(membership, (current) => current ?? { name, joinedAt: serverTimestamp() }, { applyLocally: false });
+  const entry = { name, joinedAt: serverTimestamp() };
+  if (listed) entry.username = username;
+  const result = await runTransaction(membership, (current) => current ?? entry, { applyLocally: false });
   if (!result.committed) throw new Error("Couldn’t join this room. · 无法加入房间。");
-  return { uid: user.uid, name: guestName(result.snapshot.val()), sessionId: scoreboard.sessionId };
+  return { uid: user.uid, name: guestName(result.snapshot.val()), username: result.snapshot.val()?.username, sessionId: scoreboard.sessionId };
 }
 
 export function guestName(guest) {
   return typeof guest === "string" ? guest : guest?.name;
 }
 
+// Change this phone's display name. The host page copies it to the roster.
+export async function renameGuest(code, nickname) {
+  const name = nickname.trim();
+  if (!name || name.length > 24) throw new Error("Enter a display name with 1–24 characters. · 请输入 1–24 个字符的昵称。");
+  const user = await connect();
+  await set(child(guestsRef(code), `${user.uid}/name`), name);
+  return name;
+}
+
 export async function joinedPlayer(code) {
   const user = await connect();
-  const name = guestName((await get(child(guestsRef(code), user.uid))).val());
-  return name ? { uid: user.uid, name } : null;
+  const guest = (await get(child(guestsRef(code), user.uid))).val();
+  const name = guestName(guest);
+  return name ? { uid: user.uid, name, username: guest?.username } : null;
 }
 
 export async function readScoreboard(code) {
@@ -215,4 +224,37 @@ export async function sendLetter(code, letter) {
   const id = crypto.randomUUID();
   await set(child(roomRef(code), `outbox/${uid}/${id}`), { ...letter, sentAt: serverTimestamp() });
   return id;
+}
+
+// Move a player to a new phone: their team, bubble, mystery role, letters and votes follow them.
+export function transferPlayer(room, from, to, guest) {
+  if (room.scoreboard.round) return "Finish the current game before moving a player to a new phone.";
+  const player = room.roster?.[from];
+  if (!player) return "That player has already moved.";
+  if (room.roster[to]) return "This phone is already playing as someone else.";
+  room.roster[to] = { ...player, online: true };
+  if (guest?.username) room.roster[to].username = guest.username;
+  delete room.roster[from];
+  for (const path of ["profiles", "mysteryCards", "mail", "letterStatus", "teamRequests", "ballots", "taskReports"]) {
+    if (room[path]?.[from] === undefined) continue;
+    room[path][to] = room[path][from];
+    delete room[path][from];
+  }
+  const secret = room.mysterySecret;
+  if (secret) {
+    if (secret.detective === from) secret.detective = to;
+    secret.imposters = (secret.imposters ?? []).map((uid) => uid === from ? to : uid);
+    for (const holder of [secret.stacks, secret.lastTasks, secret.pending?.assignments]) {
+      if (holder?.[from] === undefined) continue;
+      holder[to] = holder[from];
+      delete holder[from];
+    }
+  }
+  const names = room.scoreboard.mystery?.names;
+  if (names?.[from]) {
+    names[to] = names[from];
+    delete names[from];
+  }
+  room.replaced ??= {};
+  room.replaced[from] = to;
 }

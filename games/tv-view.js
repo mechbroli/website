@@ -357,7 +357,8 @@ export function renderTV(target, scoreboard, code, profiles) {
     const recap = node("section", undefined, "tv-recap");
     const game = catalog[latest.gameId];
     const lost = latest.destroyed ?? latest.success ?? 0;
-    recap.append(node("p", `Round ${latest.number} evidence · 第 ${latest.number} 局线索${game ? ` · ${game.names[1]} · ${game.names[0]}` : ""}`, "tv-kicker"));
+    const played = latest.round ?? latest.number;
+    recap.append(node("p", latest.bonus ? "Bonus clue · 额外线索" : `Round ${played} evidence · 第 ${played} 局线索${game ? ` · ${game.names[1]} · ${game.names[0]}` : ""}`, "tv-kicker"));
     if (latest.clues?.length) {
       const list = node("ul", undefined, "tv-clues");
       latest.clues.forEach((clue) => {
@@ -367,8 +368,8 @@ export function renderTV(target, scoreboard, code, profiles) {
       });
       recap.append(list);
     } else recap.append(node("p", "No evidence recovered this round · 本局没有获得线索", "tv-result-title"));
-    recap.append(node("p", lost ? `${lost} clue${lost === 1 ? " was" : "s were"} destroyed by secret tasks · ${lost} 条线索被秘密任务销毁` : "No clues were destroyed · 没有线索被销毁", "tv-sub"),
-      node("p", "Every clue is saved on your phone's Evidence tab · 所有线索都保存在手机的“线索”页", "tv-sub"));
+    if (!latest.bonus) recap.append(node("p", lost ? `${lost} clue${lost === 1 ? " was" : "s were"} destroyed by secret tasks · ${lost} 条线索被秘密任务销毁` : "No clues were destroyed · 没有线索被销毁", "tv-sub"));
+    recap.append(node("p", "Every clue is saved on your phone's Evidence tab · 所有线索都保存在手机的“线索”页", "tv-sub"));
     main.append(recap);
   } else if (!round && mystery) {
     const holder = node("section", undefined, "tv-mystery");

@@ -2,7 +2,8 @@ import { partyGames } from "../games/party-games.js";
 import { answerGames, canPass, charadeDecks, closeGame, controlGame, finishMatch, matchScores, topTeams, cropChoices, currentActions, games, prepareGame,
   startGame, suggestedLeader, whispersModes } from "../games/online-games.js";
 import { decks } from "../games/decks.js";
-import { beginMysteryGames, finishMysteryVote, openMysteryVote, shuffledTasks, skipMysteryGame, startMystery, upcomingGame, updateLineup } from "../games/mystery.js";
+import { addBonusClue, beginMysteryGames, finishMysteryVote, openMysteryVote, releaseNextClue, reportedTasks, shuffledTasks, skipMysteryGame, startMystery,
+  upcomingGame, updateLineup } from "../games/mystery.js";
 import { catalog, localText, gameName, interactiveGames, translationDecks } from "../games/catalog.js";
 import { shufflePlayers } from "../games/imposter.js";
 import { addItems, button, field, form, input, number, select } from "../games/game-view.js";
@@ -143,7 +144,9 @@ export function createGameControls({ commit, getRoom }) {
   const mysteryControls = document.getElementById("mystery-controls");
   let gameKey;
   let mysteryKey;
+  let mysteryStage;
   let activeKey;
+  const seenMissions = new Set();
   let suggestedGame = "imposter";
   let lineupKey;
   let boardKey;
@@ -202,7 +205,7 @@ export function createGameControls({ commit, getRoom }) {
   function renderSetup(room, onlinePlayers, teams) {
     const mystery = room.scoreboard.mystery;
     const game = upcomingGame(mystery) ?? suggestedGame;
-    const key = JSON.stringify([game, onlinePlayers, teams.map(([id, { name }]) => [id, name]), mystery?.stage, mystery?.clues, mystery?.nextGame, room.mysteryClues?.[mystery?.nextGame ?? -1]]);
+    const key = JSON.stringify([game, onlinePlayers, teams.map(([id, { name }]) => [id, name]), mystery?.stage, mystery?.clues, mystery?.nextGame]);
     if (gameKey === key) return;
     gameKey = key;
     const fields = [];
@@ -389,31 +392,16 @@ export function createGameControls({ commit, getRoom }) {
     const baseOptions = gameOptions;
     gameOptions = () => ({ ...baseOptions(), ...order.value(), ...(passes ? { passes: Number(passes.value) } : {}) });
 
-    const main = bilingualEditors("Guaranteed clue · 必发线索");
-    const first = bilingualEditors("Removable clue 1 · 线索一");
-    const second = bilingualEditors("Removable clue 2 · 线索二");
-    const planned = room.mysteryClues?.[mystery?.nextGame ?? -1];
-    if (planned) {
-      const pairOf = (clue) => [clue?.en ?? "", clue?.zh ?? ""];
-      main.set(pairOf(planned.main));
-      first.set(pairOf(planned.first));
-      second.set(pairOf(planned.second));
-    }
     if (mystery?.stage === "playing") {
-      const clueFields = node("details", undefined, "evidence-fields");
-      clueFields.open = !planned;
-      if (planned) clueFields.append(node("p", "Filled in from the clues you wrote in advance. You can still edit them. · 已自动填入预先写好的线索，仍可修改。", "muted"));
-      clueFields.append(node("summary", "Mystery evidence for this game · 本局证据"));
-      if (mystery.clues === "guaranteed") clueFields.append(main.row);
-      clueFields.append(first.row, second.row);
-      fields.push(clueFields);
+      const written = Object.values(room.mysteryClues?.[mystery.nextGame] ?? {}).filter((clue) => localText(clue)).length;
+      fields.push(node("p", mystery.clues === "sheet"
+        ? `After this game: ${mystery.perGame ?? 1} clue${(mystery.perGame ?? 1) === 1 ? "" : "s"} from the clue sheet, minus one for each secret task done. · 本局结束后自动发放线索。`
+        : `Clues written for this game: ${written}. · 本局预写线索：${written} 条。`, "muted"));
     }
     const launch = form("Start game · 开始", () => {
       const options = gameOptions();
       const data = { id: crypto.randomUUID(), game, options, seed: prepareGame(game, options),
-        now: Date.now(), taskOrder: shuffledTasks(), evidence: {
-          main: main.value(), first: first.value(), second: second.value()
-        } };
+        now: Date.now(), taskOrder: shuffledTasks() };
       commit((current) => startGame(current, data));
     }, ...fields);
     launch.querySelector("button").disabled = (interactiveGames.has(game) && onlinePlayers.length < 2) || mystery?.stage === "voting";
@@ -432,10 +420,12 @@ export function createGameControls({ commit, getRoom }) {
     const key = JSON.stringify([round.id, round.tick, round.stage, round.lastGuess, Object.keys(round.clues ?? {}).length, locked,
       round.intro, round.turn, round.order, Object.keys(round.answered ?? {}).length, round.groups, round.scoring, round.solved, round.used,
       round.recipientName, Boolean(round.display), round.card, round.rated, round.voted, round.breaches, round.tally, round.revealed,
-      room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner]);
+      room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner, room.taskReports]);
     if (activeKey === key) return;
     activeKey = key;
-    const checked = new Set([...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value));
+    // Keep the host's ticks while this game redraws, but never carry them into the next game.
+    const checked = new Set(active.dataset.round === round.id ? [...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value) : []);
+    active.dataset.round = round.id;
     const answersOpen = active.querySelector("details")?.open ?? false;
     active.replaceChildren();
     const tools = node("div", undefined, "game-actions");
@@ -637,16 +627,27 @@ export function createGameControls({ commit, getRoom }) {
       }
     }
     active.append(tools);
+    const secretRoles = room.scoreboard.mystery?.roles === "secret";
     if (pending?.id === round.id) {
+      const reported = new Set(reportedTasks(room, round.id));
       const done = node("fieldset", undefined, "mission-checks");
-      done.append(node("legend", "Mark successful missions before closing · 勾选成功的秘密任务"));
-      for (const [uid, mission] of Object.entries(pending.assignments)) {
-        const check = node("input");
-        check.type = "checkbox";
-        check.value = uid;
-        check.dataset.mission = "";
-        check.checked = checked.has(uid);
-        done.append(field(`${room.roster[uid]?.name ?? "Imposter"} · ${mission.text}`, check));
+      if (secretRoles) {
+        // The host is playing too: show only counts, never who has a task or what it is.
+        const total = Object.keys(pending.assignments).length;
+        done.append(node("legend", "Secret tasks this game · 本局秘密任务"),
+          node("p", `${reported.size} of ${total} reported done on phones · 已有 ${reported.size}/${total} 位在手机上报告完成`),
+          node("p", "Imposters tap “Done” on their phone. Each finished task destroys a clue. · 内鬼在手机上点“完成”。", "muted"));
+      } else {
+        done.append(node("legend", "Mark successful missions before closing · 勾选成功的秘密任务"));
+        for (const [uid, mission] of Object.entries(pending.assignments)) {
+          const check = node("input");
+          check.type = "checkbox";
+          check.value = uid;
+          check.dataset.mission = "";
+          check.checked = checked.has(uid) || (!seenMissions.has(`${round.id}:${uid}`) && reported.has(uid));
+          if (reported.has(uid)) seenMissions.add(`${round.id}:${uid}`);
+          done.append(field(`${room.roster[uid]?.name ?? "Imposter"} · ${mission.text}${reported.has(uid) ? " · reported done ✓" : ""}`, check));
+        }
       }
       active.append(done);
     }
@@ -656,7 +657,7 @@ export function createGameControls({ commit, getRoom }) {
     closing.append(node("p", `This game · 本局: ${scoreText}`, "game-result"));
     const picker = winnerPicker(room, scores);
     closing.append(picker.box);
-    const successful = () => [...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value);
+    const successful = () => secretRoles ? null : [...active.querySelectorAll("[data-mission]:checked")].map((item) => item.value);
     closing.append(button("Finish game and award night points · 结束并计入总分", () =>
       commit((current) => closeGame(current, round.id, successful(), recordPoints, { finish: true, winners: picker.winners() }))));
     closing.append(button("Close this round, keep the game score going · 结束本轮，保留比分", () =>
@@ -667,7 +668,8 @@ export function createGameControls({ commit, getRoom }) {
   function renderLineup(room) {
     const mystery = room.scoreboard.mystery;
     const lineup = mystery?.lineup ?? room.lineupDraft ?? [];
-    const key = JSON.stringify([lineup, mystery?.id, mystery?.nextGame, room.mysteryClues, mystery?.clues]);
+    const sheet = Object.keys(room.mysteryBank?.clues ?? {}).length > 0;
+    const key = JSON.stringify([lineup, mystery?.id, mystery?.nextGame, room.mysteryClues, mystery?.clues, sheet]);
     if (lineupKey === key) return;
     if (document.activeElement?.closest("#lineup-controls .lineup-clues")) return;
     lineupKey = key;
@@ -697,24 +699,22 @@ export function createGameControls({ commit, getRoom }) {
         down.setAttribute("aria-label", `Move game ${index + 1} down`);
         row.append(up, down, remove);
       } else if (index === mystery.nextGame) row.dataset.current = "";
-      // Clues written in advance for this game; only the host page can read them.
-      if (!mystery || index >= (mystery.nextGame ?? 0)) {
-        const saved = room.mysteryClues?.[index] ?? {};
-        const pairOf = (clue) => [clue?.en ?? "", clue?.zh ?? ""];
+      // Clues written in advance for this game; only the host page can read them. Not needed with a clue sheet.
+      if (!sheet && (!mystery || index >= (mystery.nextGame ?? 0))) {
+        const saved = Object.values(room.mysteryClues?.[index] ?? {});
+        const pairOf = (clue) => typeof clue === "string" ? [clue, ""] : [clue?.en ?? "", clue?.zh ?? ""];
         const clues = node("details", undefined, "lineup-clues");
-        const filled = ["main", "first", "second"].filter((part) => localText(saved[part])).length;
-        clues.append(node("summary", filled ? `Clues · 线索 (${filled} written)` : "Write clues in advance · 预先写线索"));
-        const editors = {
-          main: bilingualEditors("Guaranteed clue · 必发线索", 200),
-          first: bilingualEditors("Removable clue 1 · 线索一", 200),
-          second: bilingualEditors("Removable clue 2 · 线索二", 200)
-        };
-        for (const [part, editor] of Object.entries(editors)) editor.set(pairOf(saved[part]));
-        if (mystery?.clues === "removable") editors.main.row.hidden = true;
-        clues.append(form("Save clues · 保存线索", () => commit((current) => {
-          current.mysteryClues ??= {};
-          current.mysteryClues[index] = Object.fromEntries(Object.entries(editors).map(([part, editor]) => [part, editor.value()]));
-        }), ...Object.values(editors).map((editor) => editor.row)));
+        const filled = saved.filter((clue) => localText(clue)).length;
+        clues.append(node("summary", filled ? `Clues · 线索 (${filled} written)` : "Write clues in advance (optional) · 预先写线索（选填）"));
+        const editors = [1, 2, 3].map((number) => bilingualEditors(`Clue ${number} · 线索 ${number}`, 300));
+        editors.forEach((editor, slot) => editor.set(pairOf(saved[slot])));
+        clues.append(node("p", "Recovered after this game. Each secret task an imposter finishes destroys one. · 每完成一个秘密任务就销毁一条。", "muted"),
+          form("Save clues · 保存线索", () => commit((current) => {
+            current.mysteryClues ??= {};
+            const values = editors.map((editor) => editor.value()).filter((clue) => localText(clue));
+            if (values.length) current.mysteryClues[index] = Object.fromEntries(values.map((clue, slot) => [slot, clue]));
+            else delete current.mysteryClues[index];
+          }), ...editors.map((editor) => editor.row)));
         row.append(clues);
       }
       list.append(row);
@@ -732,9 +732,15 @@ export function createGameControls({ commit, getRoom }) {
     const mystery = room.scoreboard.mystery;
     const activeRound = Boolean(room.scoreboard.round);
     const ballots = Object.keys(room.ballots ?? {}).length;
+    const bank = room.mysteryBank?.clues ?? {};
+    const sheet = Object.keys(bank).length > 0;
     const key = JSON.stringify([mystery?.id, mystery?.stage, mystery?.nextGame, activeRound, ballots, mystery?.tvRecap,
-      onlinePlayers.map(([uid, { name }]) => [uid, name])]);
+      Object.keys(mystery?.reports ?? {}).length, sheet, onlinePlayers.map(([uid, { name, username }]) => [uid, name, username])]);
     if (mysteryKey === key) return;
+    // Don't wipe a half-typed story or clue when a player joins; a stage change always redraws.
+    const typing = document.activeElement?.matches?.("#mystery-controls textarea, #mystery-controls input:not([type=checkbox])");
+    if (typing && mysteryStage === (mystery?.stage ?? "setup")) return;
+    mysteryStage = mystery?.stage ?? "setup";
     mysteryKey = key;
     if (mystery?.stage === "briefing") {
       mysteryControls.replaceChildren(node("p", "Read the story aloud while players reveal their roles on their phones. · 请朗读故事，玩家可在手机上查看身份。"),
@@ -747,35 +753,81 @@ export function createGameControls({ commit, getRoom }) {
     }
     if (mystery?.stage === "playing" || mystery?.stage === "voting") {
       const voting = mystery.stage === "voting";
+      const rolesNote = mystery.roles === "secret" ? "Roles are hidden from you too · 你也不知道身份" : "You know the roles · 你知道身份";
+      const clueNote = mystery.clues === "sheet" ? `${mystery.perGame ?? 1} clue${(mystery.perGame ?? 1) === 1 ? "" : "s"} per game from the clue sheet` : "Clues you write";
       mysteryControls.replaceChildren(node("p", voting
         ? `${ballots}/${Object.keys(mystery.names).length} ballots received · 已收到的选票`
-        : `Mystery in progress · ${mystery.clues === "guaranteed" ? "1 guaranteed + 2 removable clues" : "2 removable clues"} · ${mystery.vote} vote`),
+        : `Mystery in progress · ${clueNote} · ${mystery.vote} vote`),
+      node("p", rolesNote, mystery.roles === "secret" ? "role-badge" : "role-badge role-badge-known"),
       voting ? button("Close vote and reveal · 公布结果", () => commit(finishMysteryVote))
         : button("Open the final vote · 开始最终投票", () => commit(openMysteryVote), activeRound || Boolean(upcomingGame(mystery))));
       if (!voting) {
+        const extra = node("details", undefined, "bonus-clues");
+        extra.append(node("summary", "Give a clue now · 立即发放线索"));
+        if (mystery.clues === "sheet") {
+          extra.append(button("Release the next clue from the sheet · 从线索表发放下一条", () =>
+            commit((current) => releaseNextClue(current, crypto.randomUUID(), Date.now()))));
+        }
+        const clue = bilingualEditors("Your own clue · 自己写的线索", 300);
+        extra.append(form("Add this clue · 发布线索", () => {
+          const text = clue.value();
+          commit((current) => addBonusClue(current, crypto.randomUUID(), text.zh ? text : text.en, Date.now()));
+        }, clue.row));
         const recap = node("input");
         recap.type = "checkbox";
         recap.checked = mystery.tvRecap !== false;
         recap.addEventListener("change", () => commit((current) => { current.scoreboard.mystery.tvRecap = recap.checked; }));
-        mysteryControls.append(field("Show recovered clues on the TV after each game · 每局结束后在大屏显示线索", recap));
+        mysteryControls.append(extra, field("Show recovered clues on the TV after each game · 每局结束后在大屏显示线索", recap));
       }
       return;
     }
     const story = bilingualEditors("Story · 故事", 1600, true);
-    const count = number(2, 2, Math.max(2, onlinePlayers.length - 2));
-    const clues = select([["guaranteed", "1 guaranteed + 2 removable"], ["removable", "2 removable"]]);
+    const roles = select([["secret", "Random, hidden from me too · 随机（我也不知道）"], ["shown", "Random, show me · 随机（显示给我）"],
+      ["chosen", "I’ll choose · 我来指定"]], "secret");
+    const count = number(1, 1, Math.max(1, onlinePlayers.length - 2));
+    const countField = field("Imposters · 内鬼人数", count);
+    const chosen = node("fieldset", undefined, "imposter-picker");
+    chosen.append(node("legend", "Imposters · 内鬼"));
+    const picks = onlinePlayers.map(([uid, { name }]) => {
+      const box = node("input");
+      box.type = "checkbox";
+      box.value = uid;
+      chosen.append(field(name, box));
+      return box;
+    });
+    const detective = select([["none", "No detective · 不设侦探"], ["random", "Random · 随机"], ...onlinePlayers.map(([uid, { name }]) => [uid, name])], "none");
+    const detectiveField = field("Detective · 侦探", detective);
+    const syncRoles = () => {
+      const choosing = roles.value === "chosen";
+      chosen.hidden = !choosing;
+      countField.hidden = choosing;
+      [...detective.options].slice(2).forEach((option) => { option.hidden = !choosing; });
+      if (!choosing && !["none", "random"].includes(detective.value)) detective.value = "random";
+    };
+    roles.addEventListener("change", syncRoles);
+    syncRoles();
+    const perGame = select([["0", "0 · only when I release one"], ["1", "1"], ["2", "2"], ["3", "3"]], "1");
     const vote = select([["ranked", "Ranked · 3 / 2 / 1"], ["equal", "Equal · 1 / 1 / 1"]]);
-    const detective = select([["", "Random · 随机"], ...onlinePlayers.map(([uid, { name }]) => [uid, name])]);
+    const fields = [story.row, field("Roles · 身份分配", roles), countField, chosen, detectiveField];
+    if (sheet) {
+      const covered = new Set(Object.values(bank).flatMap((clue) => Object.values(clue.names ?? {})));
+      const missing = onlinePlayers.filter(([, player]) => !player.username || !covered.has(player.username)).map(([, player]) => player.name);
+      fields.push(field("Clues per game from the clue sheet · 每局自动发放的线索", perGame),
+        node("p", missing.length ? `No clues on the sheet for: ${missing.join(", ")}. They can still play, but clues can’t point at them.`
+          : `The clue sheet has clues for every joined player. · 每位玩家都有线索。`, "muted"));
+    } else {
+      fields.push(node("p", "No clue sheet in this room. Write clues under each game in the lineup, or add them as you go. · 没有线索表，可在游戏顺序中预写线索。", "muted"));
+    }
+    fields.push(field("Final anonymous vote · 最终匿名投票", vote));
     const setup = form("Start mystery · 开启推理", () => {
-      const data = { id: crypto.randomUUID(), story: story.value(), count: count.valueAsNumber,
-        clues: clues.value, vote: vote.value, detective: detective.value,
+      const data = { id: crypto.randomUUID(), story: story.value(), count: count.valueAsNumber, perGame: Number(perGame.value),
+        vote: vote.value, detective: detective.value, roles: roles.value, chosen: picks.filter((box) => box.checked).map((box) => box.value),
         shuffled: shufflePlayers(onlinePlayers.map(([uid]) => uid)) };
       commit((current) => startMystery(current, data));
-    }, story.row, field("Imposters · 内鬼人数", count), field("Evidence · 证据设置", clues),
-    field("Final anonymous vote · 最终匿名投票", vote), field("Detective · 侦探", detective));
-    setup.querySelector("button").disabled = activeRound || onlinePlayers.length < 4;
+    }, ...fields);
+    setup.querySelector("button").disabled = activeRound || onlinePlayers.length < 3;
     mysteryControls.replaceChildren(setup);
-    if (onlinePlayers.length < 4) mysteryControls.prepend(node("p", "Four joined players needed. · 至少需要四位玩家。", "muted"));
+    if (onlinePlayers.length < 3) mysteryControls.prepend(node("p", "Three joined players needed. · 至少需要三位玩家。", "muted"));
   }
 
   function render(room) {
