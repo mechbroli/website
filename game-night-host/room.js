@@ -258,3 +258,19 @@ export function transferPlayer(room, from, to, guest) {
   room.replaced ??= {};
   room.replaced[from] = to;
 }
+
+// A device opening a co-host link claims a spot with the link's one-time token.
+export async function claimCohost(code, token) {
+  const { uid } = await connect();
+  await set(child(roomRef(code), `cohosts/${uid}`), token);
+  return uid;
+}
+
+export async function currentUid() {
+  return (await connect()).uid;
+}
+
+export async function readRoomDetail(code, path) {
+  await connect();
+  return (await get(child(roomRef(code), path))).val();
+}

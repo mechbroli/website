@@ -1,5 +1,5 @@
 import { partyGames } from "../games/party-games.js";
-import { answerGames, canPass, turnInfo, charadeDecks, closeGame, controlGame, finishMatch, matchScores, topTeams, cropChoices, currentActions, games, prepareGame,
+import { answerGames, battleGames, canPass, fightSide, turnInfo, charadeDecks, closeGame, controlGame, finishMatch, matchScores, topTeams, cropChoices, currentActions, games, prepareGame,
   startGame, suggestedLeader, whispersModes } from "../games/online-games.js";
 import { decks } from "../games/decks.js";
 import { addBonusClue, beginMysteryGames, lockedGames, finishMysteryVote, openMysteryVote, releaseNextClue, reportedTasks, shuffledTasks, skipMysteryGame, startMystery,
@@ -202,6 +202,38 @@ export function createGameControls({ commit, getRoom }) {
     if (getRoom()?.scoreboard.next !== next) commit((current) => { current.scoreboard.next = next; });
   });
 
+  // Who faces off: one player per team. "Take turns" moves to each team's next player, "Nominations" uses teammates' picks.
+  function duelPicker(onlinePlayers, activeTeams, previous, startMode = "rotate") {
+    const wrap = node("fieldset", undefined, "duel-picker");
+    wrap.append(node("legend", "Face-off players · 单挑人选"));
+    const mode = select([["rotate", "Take turns · 轮流"], ["nominee", "Team nominations · 队友提名"], ["random", "Random · 随机"]], startMode);
+    wrap.append(field("Who faces off · 谁上场", mode));
+    const pickers = activeTeams.map(([team, info]) => {
+      const members = onlinePlayers.filter(([, player]) => player.teamId === team);
+      const choice = select(members.map(([uid, player]) => [uid, player.name]));
+      wrap.append(field(info.name, choice));
+      return [team, members, choice];
+    });
+    const fill = () => {
+      for (const [team, members, choice] of pickers) {
+        if (!members.length) continue;
+        let pick;
+        if (mode.value === "nominee") pick = suggestedLeader(getRoom(), team);
+        else if (mode.value === "random") pick = members[Math.floor(Math.random() * members.length)][0];
+        else {
+          const last = previous?.[team];
+          const index = members.findIndex(([uid]) => uid === last);
+          pick = members[(index + 1) % members.length][0];
+        }
+        choice.value = pick || members[0][0];
+      }
+    };
+    mode.addEventListener("change", fill);
+    fill();
+    return { wrap, mode: () => mode.value,
+      value: () => Object.fromEntries(pickers.filter(([, members]) => members.length).map(([team, , choice]) => [team, choice.value])) };
+  }
+
   function renderSetup(room, onlinePlayers, teams) {
     const mystery = room.scoreboard.mystery;
     const game = upcomingGame(mystery) ?? suggestedGame;
@@ -393,12 +425,27 @@ export function createGameControls({ commit, getRoom }) {
       const shared = bilingualEditors("Optional prompt for everyone · 公开题目");
       const personal = bilingualEditors("Optional private prompt · 私人题目");
       const recipient = select([["", "Nobody · 无"], ...onlinePlayers.map(([uid, { name }]) => [uid, name])]);
-      const logAnswers = node("input");
-      logAnswers.type = "checkbox";
-      logAnswers.checked = catalog[game]?.group === "words";
-      fields.push(field("Players type what they said on their phone: it goes on the TV and scores a point for their team · 玩家在手机上提交答案，为本队得分", logAnswers),
-        shared.row, field("Private prompt recipient · 私人题目接收者", recipient), personal.row);
-      gameOptions = () => ({ shared: shared.value(), privatePrompt: personal.value(), recipient: recipient.value, logAnswers: logAnswers.checked });
+      let formatOptions = () => ({});
+      if (battleGames.has(game)) {
+        // Word games can be a call-out, a team battle or a one-on-one face-off.
+        const preferred = { saying: "battle", idiom: "battle", running: "battle", sylla: "duel" }[game] ?? "callout";
+        const format = select([["callout", "Call out · 抢答：anyone answers, each new answer scores"],
+          ["battle", "Team battle · 团队对决：teams take turns until one runs out"],
+          ["duel", "Face-off · 单挑：one player per team, turn by turn"]], preferred);
+        const seconds = select([["0", "No time limit · 不限时"], ["10", "10 s"], ["15", "15 s"], ["20", "20 s"], ["30", "30 s"], ["45", "45 s"]], "15");
+        const secondsField = field("Time to answer · 每次作答时间", seconds);
+        const duel = duelPicker(onlinePlayers, activeTeams, null);
+        const sync = () => {
+          secondsField.hidden = format.value === "callout";
+          duel.wrap.hidden = format.value !== "duel";
+        };
+        format.addEventListener("change", sync);
+        sync();
+        fields.push(field("How to play · 玩法", format), secondsField, duel.wrap);
+        formatOptions = () => ({ format: format.value, answerSeconds: Number(seconds.value), duelists: duel.value(), duelPick: duel.mode() });
+      }
+      fields.push(shared.row, field("Private prompt recipient · 私人题目接收者", recipient), personal.row);
+      gameOptions = () => ({ shared: shared.value(), privatePrompt: personal.value(), recipient: recipient.value, ...formatOptions() });
     }
 
     const order = turnOrderPicker(onlinePlayers.map(([uid, { name }]) => [uid, name]), game === "heads" ? "random" : "none");
@@ -440,7 +487,7 @@ export function createGameControls({ commit, getRoom }) {
       round.intro, round.turn, round.order, Object.keys(round.answered ?? {}).length, round.groups, round.scoring, round.solved, round.used,
       round.recipientName, Boolean(round.display), round.card, round.rated, round.voted, round.breaches, round.tally, round.revealed,
       room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner, room.taskReports,
-      round.scores, round.team, round.actor, round.lead, round.cardNumber, round.tally, round.passed, round.turnResult]);
+      round.scores, round.team, round.actor, round.lead, round.cardNumber, round.tally, round.passed, round.turnResult, round.fight]);
     if (activeKey === key) return;
     activeKey = key;
     // Keep the host's ticks while this game redraws, but never carry them into the next game.
@@ -585,9 +632,44 @@ export function createGameControls({ commit, getRoom }) {
         ? "Every card you draw below shows on the TV and phones. · 下方抽到的题目会自动显示在大屏和手机上。"
         : "Cards for this game stay on your screen only. · 本游戏的题目只显示在主持人页面。", "muted"));
       if (round.display) tableStage.append(button("Clear the TV draw · 清除大屏题目", () => update("display", null)));
+      const teamLabel = (team) => room.scoreboard.teams?.[team]?.name ?? "Team";
+      const fight = round.fight;
+      if (fight) {
+        const sideName = (side) => side.uid ? `${round.players[side.uid]?.name ?? "Player"} (${teamLabel(side.team)})` : teamLabel(side.team);
+        const kind = round.format === "duel" ? "Face-off" : "Team battle";
+        tableStage.append(node("p", `${kind} ${fight.number} · ${fight.sides.map(sideName).join(" vs ")}`, "game-result"));
+        if (fight.repeat) tableStage.append(node("p", `“${fight.repeat}” was already said.`, "muted"));
+        if (fight.winner !== undefined) {
+          tableStage.append(node("p", `${sideName(fight.sides[fight.winner])} wins this one! +1 · 获胜`, "game-result"));
+          const previous = Object.fromEntries(fight.sides.filter((side) => side.uid).map((side) => [side.team, side.uid]));
+          const players = Object.entries(round.players).map(([uid, player]) => [uid, player]);
+          const activeTeams = orderedTeams(room.scoreboard).filter(([team]) => players.some(([, player]) => player.teamId === team));
+          if (round.format === "duel") {
+            const duel = duelPicker(players, activeTeams, previous, round.duelPick ?? "rotate");
+            tableStage.append(form("Start the next face-off · 下一场单挑", () => update("fightNext", duel.value()), duel.wrap));
+          } else tableStage.append(button("Start the next battle · 下一场对决", () => update("fightNext", null)));
+          tableStage.append(node("p", "Draw a new card on the board below first if you want a fresh prompt. · 如需新题，请先在下方抽题。", "muted"));
+        } else {
+          const side = fightSide(round);
+          const turn = node("p", `Turn: ${sideName(side)} · 轮到`, "your-turn");
+          tableStage.append(turn);
+          const said = input("", 60, false);
+          const good = form("Good answer, next turn · 答得好，下一位", () => update("fightGood", said.value.trim()),
+            field("What they said (optional) · 他们说的（选填）", said));
+          const out = button(`Out · ${sideName(side)} 出局`, () => update("fightOut"));
+          if (fight.deadline) out.dataset.fightDeadline = fight.deadline;
+          tableStage.append(good, out);
+        }
+      }
       const used = input("", 60, false);
-      tableStage.append(form("Add to answers so far · 添加已用答案", () => { if (used.value.trim()) update("used", used.value.trim()); },
+      if (!fight) tableStage.append(form("Add to answers so far · 添加已用答案", () => { if (used.value.trim()) update("used", used.value.trim()); },
         field("Answer said out loud · 已说过的答案", used)));
+      const points = node("div", undefined, "game-actions");
+      for (const [team] of orderedTeams(room.scoreboard)) {
+        points.append(button(`${teamLabel(team)} +1`, () => update("tablePoint", { team, amount: 1 })),
+          button(`${teamLabel(team)} −1`, () => update("tablePoint", { team, amount: -1 })));
+      }
+      tableStage.append(node("p", "Adjust this game’s score · 调整本局得分", "muted"), points);
       if (round.logAnswers) tableStage.append(node("p", "Players add answers from their phones. Each new answer scores a point for their team; repeats are ignored. · 玩家在手机上提交答案，每个新答案为本队得一分。", "muted"));
       if (round.used?.length) tableStage.append(node("p", round.used.join(" · "), "muted"),
         button("Undo last answer · 撤销上一个", () => update("usedUndo")), button("Clear the list · 清空列表", () => update("usedClear")));

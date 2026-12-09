@@ -120,6 +120,18 @@
         </details>
       </section>
 
+      <section class="panel" id="cohost-panel" aria-labelledby="cohost-heading">
+        <h2 id="cohost-heading">Co-hosts · 协助主持</h2>
+        <p class="muted">A co-host gets a remote on their phone: Correct, Pass, Out, next turn, +1 and more for the game being played. It changes this room directly, so this screen and the TV stay in step. Tap <strong>Co-host</strong> next to a player in the teams above, or make a link for a device that isn’t playing. · 协助主持人可以在手机上操作当前游戏。</p>
+        <ul id="cohost-list" class="cohost-list"></ul>
+        <button type="button" id="cohost-link">Make a co-host link · 生成协助主持链接</button>
+        <div id="cohost-invite" class="cohost-invite" hidden>
+          <label>Open this on the other device · 在另一台设备上打开 <input id="cohost-url" readonly></label>
+          <button type="button" id="copy-cohost" class="secondary">Copy link · 复制</button>
+          <p class="muted">Works once, for the next 30 minutes. · 仅可使用一次，30 分钟内有效。</p>
+        </div>
+      </section>
+
       <section class="panel" id="scoring-panel" aria-labelledby="scoring-heading">
         <h2 id="scoring-heading">Night scoring · 总分规则</h2>
         <p class="muted">Each game has its own score. When a game finishes, its winners earn points for the night. · 每局单独计分，结束后获胜队伍获得总分。</p>

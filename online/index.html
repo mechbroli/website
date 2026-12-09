@@ -101,6 +101,7 @@
         <button type="button" data-page="evidence" data-text="evidence" id="evidence-tab" hidden>Evidence</button>
         <button type="button" data-page="notes" data-text="my-notes">My Notes</button>
         <button type="button" data-page="rules" data-text="rules">Rules</button>
+        <button type="button" data-page="remote" id="remote-tab" hidden>Host</button>
       </nav>
       <button type="button" id="action-notice" class="secondary" hidden></button>
       <p id="player-status" class="status-line" role="status"></p>
@@ -120,6 +121,7 @@
       </section>
       </div>
       <section class="panel" data-screen="rules" id="rules-panel" hidden></section>
+      <section class="panel remote-panel" data-screen="remote" id="remote-panel" hidden></section>
       <section class="panel" data-screen="scores" id="scores-panel" aria-labelledby="scores-heading" hidden>
         <h2 id="scores-heading" data-text="scores">Scores</h2>
         <h3 id="game-score-heading" hidden></h3>
@@ -163,8 +165,8 @@
           <div id="player-teammates" class="bubble-row"></div>
         </div>
         <span id="player-name" hidden></span>
-        <label id="nominate-label" class="nominate-card" hidden><span data-text="nominate">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
-        <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up Codenames.</p>
+        <label id="nominate-label" class="nominate-card" hidden><span id="nominate-text">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
+        <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up the game.</p>
         <details class="profile-section">
           <summary data-text="edit-bubble">Edit your name and bubble</summary>
           <form id="edit-profile" class="form-row">

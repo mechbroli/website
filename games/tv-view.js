@@ -154,7 +154,7 @@ function headsView(main, round) {
   main.append(section);
 }
 
-function tableView(main, round) {
+function tableView(main, round, teams) {
   const section = node("section", undefined, "tv-table");
   const blocks = round.display?.blocks;
   if (blocks?.length) {
@@ -171,7 +171,35 @@ function tableView(main, round) {
     section.append(node("p", "Watch the host for the next card · 请看主持人出题", "tv-sub"));
   }
   if (round.recipientName) section.append(node("p", `Secret card sent to ${round.recipientName} · 私人题目已发给 ${round.recipientName}`, "tv-sub"));
-  if (round.used?.length) {
+  const fight = round.fight;
+  if (fight) {
+    // Team battle or face-off: who's still in, whose turn it is and the answer clock.
+    const sideName = (side) => side.uid ? nameIn(round, side.uid) : (teams?.[side.team]?.name ?? "Team");
+    const strip = node("ul", undefined, "tv-fight");
+    fight.sides.forEach((side, index) => {
+      const item = node("li", undefined, fight.alive.includes(index) ? "" : "tv-fight-out");
+      if (side.uid) item.append(bubble(side.uid, nameIn(round, side.uid)));
+      else item.append(node("span", sideName(side)));
+      if (index === fight.turn && fight.winner === undefined) item.dataset.current = "";
+      if (index === fight.winner) item.dataset.winner = "";
+      strip.append(item);
+    });
+    const title = round.format === "duel" ? `Face-off ${fight.number} · 第 ${fight.number} 场单挑` : `Team battle ${fight.number} · 第 ${fight.number} 场团队对决`;
+    section.append(node("p", title, "tv-kicker"), strip);
+    if (fight.winner !== undefined) section.append(node("p", `${sideName(fight.sides[fight.winner])} wins! +1 · 获胜！`, "tv-fight-winner"));
+    else {
+      const side = fight.sides[fight.turn];
+      const turn = node("p", `${sideName(side)}’s turn · 轮到 ${sideName(side)}`, "tv-sub");
+      if (fight.deadline) {
+        const timer = node("strong", "", "game-timer tv-fight-timer");
+        timer.dataset.deadline = fight.deadline;
+        turn.append(" ", timer);
+      }
+      section.append(turn);
+    }
+    if (fight.repeat) section.append(node("p", `“${fight.repeat}” was already said · 重复了`, "tv-sub"));
+  }
+  if (round.used?.length && round.fight?.winner === undefined) {
     const used = node("ul", undefined, round.logAnswers ? "tv-used tv-scored" : "tv-used");
     used.setAttribute("aria-label", "Answers already used");
     round.used.forEach((answer) => used.append(node("li", answer)));
@@ -383,7 +411,7 @@ export function renderTV(target, scoreboard, code, profiles) {
     if (round.kind === "answers") answersView(main, round, scoreboard);
     else if (round.kind === "heads") headsView(main, round);
     else if (round.kind === "party") partyView(main, round, scoreboard);
-    else if (round.kind === "table") tableView(main, round);
+    else if (round.kind === "table") tableView(main, round, scoreboard.teams);
     else {
       const holder = node("section", undefined, "tv-legacy");
       renderPublicGame(holder, scoreboard, true);

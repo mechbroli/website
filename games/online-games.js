@@ -309,10 +309,22 @@ function completeRound(round, winner) {
   if (winner) round.winner = winner;
 }
 
+// Word games that can be played as a call-out, a team battle or a one-on-one face-off.
+export const battleGames = new Set(["letters", "saying", "idiom", "running", "sylla", "section", "lyrics"]);
+
 function startTableGame(room, round, secret, options) {
   round.kind = "table";
   round.stage = "playing";
-  if (options.logAnswers) round.logAnswers = true;
+  const format = battleGames.has(round.game) && ["battle", "duel"].includes(options.format) ? options.format : "callout";
+  if (format === "callout") {
+    if (options.logAnswers !== false && battleGames.has(round.game)) round.logAnswers = true;
+  } else {
+    round.format = format;
+    if (format === "duel") round.duelPick = ["rotate", "nominee", "random"].includes(options.duelPick) ? options.duelPick : "rotate";
+    round.answerSeconds = [10, 15, 20, 30, 45].includes(options.answerSeconds) ? options.answerSeconds : 0;
+    const error = startFight(room, round, options.duelists, Date.now());
+    if (error) return error;
+  }
   if (localText(options.shared)) round.shared = options.shared;
   const recipient = options.recipient;
   if (recipient && Object.hasOwn(round.players, recipient) && localText(options.privatePrompt)) {
@@ -499,8 +511,57 @@ function cleanBlocks(blocks) {
   })).filter((block) => block.text || block.items?.length);
 }
 
+// ---- Team battles and face-offs: sides answer in turn until all but one are out ----
+// A battle side is a whole team. A face-off side is one player from each team.
+function startFight(room, round, duelists, now) {
+  const teams = gameTeams(room).map(([id]) => id);
+  let sides;
+  if (round.format === "duel") {
+    sides = teams.map((team) => ({ team, uid: duelists?.[team] })).filter((side) => side.uid && round.players[side.uid]?.teamId === side.team);
+    if (sides.length < 2) return "Choose a player from at least two teams for the face-off.";
+  } else {
+    sides = teams.map((team) => ({ team }));
+    if (sides.length < 2) return "A team battle needs at least two teams with players.";
+  }
+  const number = (round.fight?.number ?? 0) + 1;
+  round.fight = { sides, alive: sides.map((_, index) => index), number, turn: (number - 1) % sides.length };
+  if (round.answerSeconds) round.fight.deadline = now + round.answerSeconds * 1000;
+  delete round.used;
+  delete round.usedKeys;
+  delete round.log;
+}
+
+export function fightSide(round) {
+  const fight = round.fight;
+  return fight && fight.winner === undefined ? fight.sides[fight.turn] : null;
+}
+
+function passTurn(round, now) {
+  const fight = round.fight;
+  const alive = fight.alive;
+  const position = alive.indexOf(fight.turn);
+  fight.turn = alive[(position + 1) % alive.length];
+  if (round.answerSeconds) fight.deadline = now + round.answerSeconds * 1000;
+}
+
+// The side whose turn it is is out. When one side is left, it wins the battle and a point.
+function knockOut(round, now) {
+  const fight = round.fight;
+  const out = fight.turn;
+  fight.out = fight.sides[out].uid ?? fight.sides[out].team;
+  if (fight.alive.length > 2) passTurn(round, now);
+  fight.alive = fight.alive.filter((index) => index !== out);
+  if (fight.alive.length === 1) {
+    fight.winner = fight.alive[0];
+    delete fight.deadline;
+    const team = fight.sides[fight.winner].team;
+    round.tally ??= {};
+    round.tally[team] = (round.tally[team] ?? 0) + 1;
+  }
+}
+
 // "Already said": an answer, who said it, and a point for their team (host-added answers score nothing).
-function addUsed(round, text, uid) {
+function addUsed(round, text, uid, scores = true) {
   const clean = String(text).trim().slice(0, 60);
   const key = normalise(clean);
   round.usedKeys ??= [];
@@ -510,7 +571,7 @@ function addUsed(round, text, uid) {
   round.usedKeys.push(key);
   round.log ??= [];
   round.log.push(player?.teamId ? { team: player.teamId } : { team: "" });
-  if (player?.teamId) {
+  if (player?.teamId && scores) {
     round.tally ??= {};
     round.tally[player.teamId] = (round.tally[player.teamId] ?? 0) + 1;
   }
@@ -591,7 +652,7 @@ export function startGame(room, { id, game, options, seed, now, taskOrder }) {
     case "translation": error = startTranslation(room, round, secret, options, seed, now); break;
     case "charades":
     case "whispers": error = startActing(room, round, secret, options, seed, now); break;
-    default: startTableGame(room, round, secret, options);
+    default: error = startTableGame(room, round, secret, options);
   }
   if (error) return error;
   const missionError = attachMissions(room, id, game, taskOrder);
@@ -613,7 +674,14 @@ export function canProcess(round, uid, action, now) {
   if (round.kind === "answers") {
     return round.stage === "answering" && action.kind === "answer" && Boolean(action.text?.trim()) && !round.answered?.[uid];
   }
-  if (round.kind === "table") return Boolean(round.logAnswers) && action.kind === "answer" && Boolean(action.text?.trim());
+  if (round.kind === "table") {
+    if (action.kind !== "answer" || !action.text?.trim()) return false;
+    if (round.fight) {
+      const side = fightSide(round);
+      return Boolean(side) && (side.uid ? side.uid === uid : round.players[uid]?.teamId === side.team);
+    }
+    return Boolean(round.logAnswers);
+  }
   if (round.game === "imposter") {
     return (round.stage === "clues" && action.kind === "clue" && action.text?.trim() && !round.clues?.[uid])
       || (round.stage === "voting" && action.kind === "suspect" && action.target !== uid && Object.hasOwn(round.players, action.target));
@@ -722,6 +790,18 @@ export function processActions(room, id, now) {
     return;
   }
   if (round.kind === "table") {
+    if (round.fight) {
+      // The side on turn answered from a phone: a fresh answer passes the turn on, a repeat knocks them out.
+      const [uid, action] = entries[0];
+      if (addUsed(round, action.text, uid, false)) passTurn(round, now);
+      else {
+        round.fight.repeat = action.text.trim().slice(0, 60);
+        knockOut(round, now);
+      }
+      round.tick += 1;
+      delete room.inbox;
+      return;
+    }
     // Players log answers they said out loud. A repeat scores nothing.
     for (const [uid, action] of entries) addUsed(round, action.text, uid);
     delete room.inbox;
@@ -874,6 +954,32 @@ export function controlGame(room, id, action, value, now) {
     } else return "That action is no longer available.";
     if (round.stage === "complete") round.reveal = room.roundSecret.identities;
     round.tick += 1;
+    return;
+  }
+  if (round.kind === "table" && round.fight) {
+    const fight = round.fight;
+    if (action === "fightGood" && fightSide(round)) {
+      // Said out loud without a phone: count it and pass the turn on.
+      if (typeof value === "string" && value.trim()) {
+        const holder = fightSide(round).uid ?? Object.keys(round.players).find((uid) => round.players[uid].teamId === fightSide(round).team);
+        if (!addUsed(round, value, holder, false)) { fight.repeat = value.trim().slice(0, 60); knockOut(round, now); round.tick += 1; delete room.inbox; return; }
+      }
+      delete fight.repeat;
+      passTurn(round, now);
+    } else if (action === "fightOut" && fightSide(round)) knockOut(round, now);
+    else if (action === "fightNext" && fight.winner !== undefined) {
+      const error = startFight(room, round, value, now);
+      if (error) return error;
+    } else if (!["share", "sendTablePrompt", "tablePoint"].includes(action)) return "That move isn’t available now.";
+    if (["fightGood", "fightOut", "fightNext"].includes(action)) {
+      round.tick += 1;
+      delete room.inbox;
+      return;
+    }
+  }
+  if (round.kind === "table" && action === "tablePoint" && room.scoreboard.teams?.[value?.team] && [1, -1].includes(value.amount)) {
+    round.tally ??= {};
+    round.tally[value.team] = Math.max(0, (round.tally[value.team] ?? 0) + value.amount);
     return;
   }
   if (round.kind === "table" && action === "share") {

@@ -11,7 +11,7 @@ const text = {
   evidence: ["Evidence", "线索"], profile: ["Profile", "个人设置"], waiting: ["Waiting for the host", "等待主持人"],
   "notes-help": ["Private to this device. Jot down suspicions, clues or anything you noticed.", "仅保存在此设备。记下你怀疑的人、线索或其他发现。"],
   "team-help": ["Your host decides the final teams.", "最终分队由主持人决定。"], nominate: ["Nominate your Codenames clue-giver", "提名代号游戏提示者"],
-  "nominate-help": ["The host can use your team’s pick when setting up Codenames.", "主持人可以采用本队的提名。"],
+  "nominate-help": ["The host can use your team’s pick when setting up the game.", "主持人可以采用本队的提名。"],
   "room-code": ["Room code", "房间码"], nickname: ["Nickname", "昵称"], "preferred-team": ["Preferred team", "想加入的队伍"],
   emoji: ["Emoji", "表情"], "bubble-colour": ["Bubble colour", "名字颜色"], "upload-photo": ["Upload a photo", "上传照片"],
   "request-team": ["Request a team", "申请加入队伍"], name: ["Name", "名字"], team: ["Team", "队伍"], role: ["Role", "身份"],

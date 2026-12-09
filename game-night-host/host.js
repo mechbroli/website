@@ -259,6 +259,18 @@ function renderTeams(teams, players, entries) {
       if (requested && requested !== id && room.scoreboard.teams[requested]) {
         row.append(element("small", `Requested ${room.scoreboard.teams[requested].name} · 申请此队`, "muted"));
       }
+      if (player.online) {
+        const isCohost = Boolean(room.cohosts?.[uid]);
+        const cohost = button(isCohost ? "Co-host ✓" : "Co-host", `${isCohost ? "Remove" : "Make"} ${player.name} ${isCohost ? "as" : "a"} co-host`,
+          () => changeRoom(roomCode, (current) => {
+            current.cohosts ??= {};
+            if (current.cohosts[uid]) delete current.cohosts[uid];
+            else current.cohosts[uid] = "player";
+          }));
+        cohost.classList.add("cohost-toggle");
+        cohost.toggleAttribute("data-on", isCohost);
+        row.append(cohost);
+      }
       if (!player.online) {
         row.append(button("Remove", `Remove ${player.name}`, () => changeRoom(roomCode, (current) => {
           if (current.roster?.[uid]?.online) return "Only in-person players can be removed here.";
@@ -483,6 +495,7 @@ function render(current) {
     : "Loading players… · 正在加载…";
   renderLetterSettings(scoreboard);
   renderScoringSettings(scoreboard);
+  renderCohosts();
   assignGuests();
   renderClaims();
   handleActions();
@@ -521,6 +534,52 @@ async function handleLetters() {
     workingLetters = false;
   }
 }
+
+// ---- Co-hosts ----
+let cohostKey;
+let cohostWorking = false;
+function renderCohosts() {
+  const invite = room.cohostInvite;
+  // A co-host link works once: when a device has claimed it, take it down.
+  if (invite && !cohostWorking && Object.values(room.cohosts ?? {}).includes(invite.token)) {
+    cohostWorking = true;
+    changeRoom(roomCode, (current) => {
+      if (current.cohostInvite?.token !== invite.token) return "done";
+      delete current.cohostInvite;
+    }).catch(() => {}).finally(() => { cohostWorking = false; });
+  }
+  const entries = Object.entries(room.cohosts ?? {});
+  const live = invite && invite.expires > Date.now() && !Object.values(room.cohosts ?? {}).includes(invite.token);
+  const key = JSON.stringify([entries, live ? invite.token : null, Object.keys(room.roster ?? {}).map((uid) => room.roster[uid].name)]);
+  if (key === cohostKey) return;
+  cohostKey = key;
+  byId("cohost-list").replaceChildren(...entries.map(([uid, kind]) => {
+    const item = element("li", room.roster?.[uid]?.name ?? (kind === "player" ? "Player" : "Linked device · 已连接设备"));
+    item.append(" ", button("Remove · 移除", "Remove this co-host", () => changeRoom(roomCode, (current) => { delete current.cohosts?.[uid]; })));
+    return item;
+  }));
+  if (!entries.length) byId("cohost-list").append(element("li", "No co-hosts yet · 暂无协助主持人", "muted"));
+  byId("cohost-invite").hidden = !live;
+  if (live) {
+    const link = new URL("./remote.html", location.href);
+    link.search = "";
+    link.searchParams.set("room", roomCode);
+    link.searchParams.set("invite", invite.token);
+    byId("cohost-url").value = link.href;
+  }
+}
+
+byId("cohost-link").addEventListener("click", () => perform(() => changeRoom(roomCode, (current) => {
+  current.cohostInvite = { token: crypto.randomUUID(), expires: Date.now() + 30 * 60 * 1000 };
+})));
+byId("copy-cohost").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(byId("cohost-url").value);
+    status("Co-host link copied · 已复制");
+  } catch {
+    byId("cohost-url").select();
+  }
+});
 
 function renderScoringSettings(scoreboard) {
   if (document.activeElement?.closest("#scoring-settings")) return;

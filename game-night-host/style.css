@@ -746,3 +746,42 @@ body.has-secret.online-page #joined-room, body.has-secret .online-page #joined-r
   font-weight: 700; text-align: center; color: var(--theme-link, #a8131e); }
 .role-reveal > summary::-webkit-details-marker { display: none; }
 .role-reveal[open] > summary { border-style: solid; margin-bottom: .6rem; }
+.tv-fight { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
+.tv-fight li { padding: .5em 1.2em; border-radius: 999px; background: #7e0e17; color: #fbf3e2; font: 900 1.6rem/1.2 var(--display); border: 3px solid transparent; }
+.tv-fight li[data-current] { border-color: #e3b04b; background: #e3b04b; color: #3b0a0e; transform: scale(1.08); }
+.tv-fight li[data-winner] { border-color: #e3b04b; }
+.tv-fight li.tv-fight-out { opacity: .4; text-decoration: line-through; }
+.tv-fight-timer { display: block; color: #e3b04b; font-size: 3rem; text-align: center; }
+.duel-picker { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 1px solid var(--line); border-radius: .7rem; }
+.tv-table:has(.tv-fight) .tv-prompt .tv-line-main, .tv-table:has(.tv-fight) .tv-block-prompt { font-size: clamp(1.6rem, 3.4vw, 3.2rem); }
+.tv-table:has(.tv-fight) .tv-prompt .tv-line-second { font-size: clamp(1.1rem, 1.9vw, 1.9rem); }
+.tv-table:has(.tv-fight) .tv-tiles li { font-size: 2rem; min-width: 3.2rem; padding: .3em .5em; }
+.tv-table:has(.tv-fight) .tv-used li { font-size: .9rem; }
+.tv-fight-timer { font-size: 2.4rem; }
+.tv-fight-timer { display: inline-block; margin-left: .6rem; font-size: 2rem; vertical-align: middle; }
+.tv-fight-winner { margin: 0; color: #e3b04b; font: 900 clamp(1.8rem, 3.6vw, 3rem)/1.1 var(--display); }
+.tv-table:has(.tv-fight) { gap: clamp(.3rem, 1vh, .7rem); }
+.tv-table:has(.tv-fight) .tv-fight li { font-size: 1.3rem; }
+#game-controls .game-actions > p, #game-controls .game-actions > form { flex-basis: 100%; }
+
+/* ---- Co-host remote ---- */
+.remote-panel { display: grid; gap: .7rem; }
+.remote-body { display: grid; gap: .6rem; }
+.remote-title { margin: 0; }
+.remote-game { margin: 0; font: 900 1.4rem/1.2 var(--display); color: var(--theme-link, var(--accent)); }
+.remote-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.remote-row > button { flex: 1 1 6rem; }
+.remote-score { padding: .3rem .8rem; border-radius: 999px; background: color-mix(in srgb, var(--theme-accent, #a8131e) 14%, transparent); font-weight: 700; flex: 1 1 auto; }
+.remote-note { margin: 0; font-weight: 700; }
+.remote-panel button { width: 100%; }
+.remote-panel .remote-row > button { width: auto; }
+.remote-panel button.remote-big { min-height: 4rem; font-size: 1.25rem; }
+.remote-panel button.remote-out { background: #3b0a0e; border-color: #3b0a0e; color: #fbf3e2; }
+.remote-panel .game-timer { font-size: 2.4rem; text-align: center; }
+.remote-night summary { cursor: pointer; font-weight: 700; }
+.remote-page main { max-width: 32rem; margin: 0 auto; }
+.cohost-toggle[data-on] { background: #e3b04b; border-color: #8a6320; color: #3b0a0e; }
+.cohost-list { padding-left: 1.2rem; }
+.cohost-invite { display: grid; gap: .4rem; margin-top: .6rem; }
+.player-nav [data-page="remote"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='2' width='10' height='20' rx='3'/%3E%3Ccircle cx='12' cy='8' r='2'/%3E%3Cpath d='M10 14h4M10 17h4'/%3E%3C/svg%3E"); }
+.remote-status:empty { display: none; }

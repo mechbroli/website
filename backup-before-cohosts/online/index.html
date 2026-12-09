@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#a8131e">
+  <title>Game Night · Play online</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Sans+SC:wght@400;700&family=Noto+Serif+SC:wght@400;700;900&display=swap">
+  <link rel="stylesheet" href="../game-night-host/style.css">
+  <script type="module" src="./join.js"></script>
+</head>
+<body class="online-page">
+  <main>
+    <header id="entry-header">
+      <a href="../index.html" data-text="local-games">Local games</a>
+      <h1 data-text="online-title">Play online</h1>
+    </header>
+
+    <section id="rejoin-card" class="panel rejoin-card" aria-labelledby="rejoin-title" hidden>
+      <div id="rejoin-bubble"></div>
+      <div>
+        <h2 id="rejoin-title"></h2>
+        <p id="rejoin-help" class="muted"></p>
+      </div>
+      <div class="rejoin-actions">
+        <button type="button" id="rejoin-button"></button>
+        <button type="button" id="rejoin-forget" class="secondary"></button>
+      </div>
+    </section>
+    <section id="portal" class="entry-grid" aria-label="Enter an online room">
+      <a class="panel entry-card" href="../game-night-host/">
+        <strong data-text="host-card">Host</strong>
+        <span data-text="host-help">Create or resume a room, manage teams and keep score.</span>
+      </a>
+      <details id="join-panel" class="panel">
+        <summary class="entry-card">
+          <strong data-text="join-card">Join</strong>
+          <span data-text="join-help">Enter the room code from your host.</span>
+        </summary>
+        <form id="join-room" class="form-row">
+          <label><span data-text="room-code">Room code</span>
+            <input id="join-code" type="text" maxlength="10" inputmode="numeric" autocapitalize="characters" spellcheck="false" autocomplete="off" required>
+          </label>
+          <fieldset id="name-picker" class="name-picker" hidden>
+            <legend data-text="who-are-you">Who are you?</legend>
+            <div id="name-choices" class="name-choices"></div>
+            <p id="name-picked" class="muted"></p>
+          </fieldset>
+          <label><span data-text="nickname">Nickname</span>
+            <input id="nickname" type="text" maxlength="24" autocomplete="nickname" required>
+          </label>
+          <label><span data-text="preferred-team">Preferred team</span>
+            <select id="join-team" disabled><option value="">No preference · 无偏好</option></select>
+          </label>
+          <button id="join-button" data-text="join-room" type="submit" disabled>Join room · 加入房间</button>
+        </form>
+      </details>
+    </section>
+
+    <section id="entry-preferences" class="panel preferences" aria-label="Appearance">
+      <h2 data-text="appearance">Appearance</h2>
+      <div data-appearance-settings></div>
+    </section>
+    <section id="ended-room" class="panel" hidden>
+      <h2 data-text="ended">Session ended</h2>
+      <p data-text="ended-help">The host closed this room.</p>
+      <div class="game-actions">
+        <button type="button" id="read-ended-notes" data-text="my-notes">My Notes</button>
+        <a href="./index.html" data-text="online-menu">Online menu</a>
+      </div>
+    </section>
+    <section id="briefing" class="mystery-briefing" aria-labelledby="briefing-title" hidden>
+      <div class="briefing-inner">
+        <p class="briefing-label" data-text="briefing">Mystery briefing</p>
+        <h1 id="briefing-title" tabindex="-1"></h1>
+        <p class="briefing-story" id="briefing-story"></p>
+        <button type="button" id="reveal-role" data-text="reveal">Reveal my role</button>
+        <div id="briefing-role" hidden></div>
+        <button type="button" id="continue-briefing" data-text="continue" hidden>Continue</button>
+      </div>
+    </section>
+
+    <p id="join-status" class="status-line" role="status"></p>
+
+    <div id="joined-room" hidden>
+      <section class="panel room-header" aria-labelledby="joined-title">
+        <button type="button" class="secondary profile-button" data-page="profile" id="profile-button" aria-label="Profile"><span id="profile-button-bubble"></span></button>
+        <p id="joined-code" class="muted"></p>
+        <p id="joined-phase" class="room-phase" aria-live="polite"></p>
+        <h1 id="joined-title"></h1>
+        <div id="joined-scores" class="score-grid" aria-label="Team scores · 队伍比分"></div>
+      </section>
+
+      <nav class="player-nav" aria-label="Room sections">
+        <button type="button" data-page="play" data-text="play">Play</button>
+        <button type="button" data-page="scores" data-text="scores">Scores</button>
+        <button type="button" data-page="letters" id="letters-tab"><span data-text="letters">Letters</span><span class="tab-badge" id="letters-badge" hidden></span></button>
+        <button type="button" data-page="evidence" data-text="evidence" id="evidence-tab" hidden>Evidence</button>
+        <button type="button" data-page="notes" data-text="my-notes">My Notes</button>
+        <button type="button" data-page="rules" data-text="rules">Rules</button>
+      </nav>
+      <button type="button" id="action-notice" class="secondary" hidden></button>
+      <p id="player-status" class="status-line" role="status"></p>
+      <div data-screen="play">
+      <section class="panel" id="lobby-wait" hidden>
+        <h2 data-text="waiting">Waiting for the host</h2>
+        <p id="lobby-players"></p>
+      </section>
+      <section class="panel" id="public-game" hidden></section>
+      <section class="panel private-card" id="phone-controls" hidden></section>
+      <section class="panel private-card" id="mystery-phone" hidden></section>
+      <section id="private-card" class="panel private-card" aria-labelledby="private-label" hidden>
+        <p id="private-label" class="muted">Your private card · 你的秘密卡</p>
+        <h2 id="private-role"></h2>
+        <p id="private-word"></p>
+        <p id="private-help"></p>
+      </section>
+      </div>
+      <section class="panel" data-screen="rules" id="rules-panel" hidden></section>
+      <section class="panel" data-screen="scores" id="scores-panel" aria-labelledby="scores-heading" hidden>
+        <h2 id="scores-heading" data-text="scores">Scores</h2>
+        <h3 id="game-score-heading" hidden></h3>
+        <ul id="game-score-list" class="game-score-list" hidden></ul>
+        <h3 id="night-score-heading">Tonight</h3>
+        <ol id="scores-list" class="scores-list"></ol>
+      </section>
+      <section class="panel" data-screen="letters" id="letters-panel" aria-labelledby="letters-heading" hidden>
+        <h2 id="letters-heading" data-text="letters">Letters</h2>
+        <p id="letters-rules" class="muted"></p>
+        <form id="letter-form" class="letter-form">
+          <label><span data-text="letter-to">To</span> <select id="letter-to"></select></label>
+          <label><span data-text="letter-text">Your note</span> <textarea id="letter-text" maxlength="280" rows="4" required></textarea></label>
+          <label id="letter-anonymous-field" class="check-row"><input id="letter-anonymous" type="checkbox"> <span data-text="letter-anonymous">Send anonymously</span></label>
+          <button type="submit" id="letter-send" data-text="letter-send">Pass the note</button>
+        </form>
+        <p id="letter-status" class="muted" role="status"></p>
+        <h3 data-text="letters-received">Received</h3>
+        <ul id="letters-inbox" class="letters-inbox"></ul>
+      </section>
+      <div data-screen="evidence" hidden><section class="panel" id="public-mystery" hidden></section></div>
+      <section class="panel" data-screen="notes" id="notes-panel" hidden>
+        <label id="notes-label" for="player-notes" data-text="my-notes">My Notes</label>
+        <p id="notes-caption" class="muted" data-text="notes-help">Private to this device. Jot down suspicions, clues or anything you noticed.</p>
+        <textarea id="player-notes" maxlength="16000" rows="10" aria-describedby="notes-caption"></textarea>
+        <p id="notes-status" class="muted" aria-live="polite"></p>
+      </section>
+      <section class="panel profile-screen" data-screen="profile" aria-labelledby="profile-heading" hidden>
+        <h2 id="profile-heading" class="visually-hidden" data-text="profile">Profile</h2>
+        <div class="profile-hero">
+          <div id="profile-preview"></div>
+          <div class="profile-hero-text">
+            <p id="player-username" class="username" hidden></p>
+            <p id="player-team" class="team-chip"></p>
+            <p id="player-role" class="muted"></p>
+            <p id="profile-stats" class="profile-stats"></p>
+          </div>
+        </div>
+        <div class="profile-teammates">
+          <p class="muted" data-text="teammates">Teammates</p>
+          <div id="player-teammates" class="bubble-row"></div>
+        </div>
+        <span id="player-name" hidden></span>
+        <label id="nominate-label" class="nominate-card" hidden><span id="nominate-text">Nominate your Codenames clue-giver</span><select id="nominate-leader"></select></label>
+        <p id="nominate-help" class="muted team-help" data-text="nominate-help" hidden>The host can use your team’s pick when setting up the game.</p>
+        <details class="profile-section">
+          <summary data-text="edit-bubble">Edit your name and bubble</summary>
+          <form id="edit-profile" class="form-row">
+            <label><span data-text="display-name">Display name</span> <input id="display-name" maxlength="24" autocomplete="nickname"></label>
+            <label><span data-text="emoji">Emoji</span> <select id="avatar-emoji"></select></label>
+            <label><span data-text="bubble-colour">Bubble colour</span> <input id="bubble-colour" type="color" value="#f2dce3"></label>
+            <label><span data-text="upload-photo">Upload a photo</span> <input id="avatar-photo" type="file" accept="image/*"></label>
+            <button id="save-profile" data-text="save-profile" type="submit">Save · 保存</button>
+          </form>
+        </details>
+        <details class="profile-section">
+          <summary data-text="language-colours">Language and colours</summary>
+          <div data-appearance-settings></div>
+        </details>
+        <details class="profile-section">
+          <summary data-text="request-team">Request a team</summary>
+          <label><span data-text="request-team">Request a team</span> <select id="requested-team"></select></label>
+          <p class="muted team-help" data-text="team-help">Your host decides the final teams.</p>
+        </details>
+      </section>
+
+      
+
+      <a href="./index.html" data-text="online-menu">Online menu</a>
+    </div>
+  </main>
+</body>
+</html>

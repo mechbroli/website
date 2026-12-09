@@ -97,7 +97,7 @@ export function createPlayerGames(reportError) {
       if (kept.focused) next.focus();
     });
     privateGame.replaceChildren();
-    const logging = round?.kind === "table" && round.logAnswers && round.stage !== "complete" && round.players?.[uid] && !round.intro;
+    const logging = round?.kind === "table" && (round.logAnswers || round.fight) && round.stage !== "complete" && round.players?.[uid] && !round.intro;
     privateGame.hidden = !round?.stage || (!card && !logging);
     if (!round?.stage || (!card && !logging)) return;
     const lang = preferences.language;
@@ -352,6 +352,10 @@ export function createPlayerGames(reportError) {
 
   // Table games where players score by logging what they said out loud: it joins "Already said" and their team gets a point.
   function appendAnswerLog(session, round) {
+    if (round.fight) {
+      appendFight(session, round);
+      return;
+    }
     const lang = preferences.language;
     const entry = input("", 60);
     const key = (text) => text.toLocaleLowerCase().normalize("NFKC").replace(/[\s\p{P}\p{S}]+/gu, "");
@@ -368,6 +372,39 @@ export function createPlayerGames(reportError) {
         }
         send(session, round, { kind: "answer", text });
       }, field(label("What you said", "你说的答案"), entry)));
+    if (round.used?.length) privateGame.append(node("p", label("Already said", "已说过"), "muted"), node("p", round.used.slice(-8).join(" · "), "used-recent"));
+  }
+
+  // Team battle or face-off: whoever is on turn types their answer; a repeat knocks them out.
+  function appendFight(session, round) {
+    const fight = round.fight;
+    const teamName = (team) => session.scoreboard.teams?.[team]?.name ?? label("Team", "队伍");
+    const sideName = (side) => side.uid ? (round.players[side.uid]?.name ?? "Player") : teamName(side.team);
+    const versus = fight.sides.map(sideName).join(label(" vs ", " 对 "));
+    privateGame.append(node("p", round.format === "duel" ? label(`Face-off ${fight.number}: ${versus}`, `第 ${fight.number} 场单挑：${versus}`)
+      : label(`Team battle ${fight.number}: ${versus}`, `第 ${fight.number} 场团队对决：${versus}`), "muted"));
+    if (fight.winner !== undefined) {
+      privateGame.append(node("h2", label(`${sideName(fight.sides[fight.winner])} wins this one!`, `${sideName(fight.sides[fight.winner])} 赢了这一场！`), "game-result"));
+      return;
+    }
+    const side = fight.sides[fight.turn];
+    const mine = side.uid ? side.uid === session.uid : round.players[session.uid]?.teamId === side.team;
+    if (fight.repeat) privateGame.append(node("p", label(`“${fight.repeat}” was already said: out!`, `“${fight.repeat}” 已经说过了，出局！`), "muted"));
+    if (!mine) {
+      privateGame.append(node("h2", label(`${sideName(side)}’s turn`, `轮到 ${sideName(side)}`), "game-result"));
+      return;
+    }
+    const entry = input("", 60);
+    privateGame.append(node("h2", label("Your turn!", "轮到你了！"), "your-turn"),
+      node("p", label("Say it out loud, then type it here. Repeating an answer that’s already been said puts you out.", "大声说出答案，再在这里输入。重复已说过的答案会出局。"), "muted"),
+      form(label("Send my answer", "提交答案"), () => {
+        if (entry.value.trim()) send(session, round, { kind: "answer", text: entry.value.trim() });
+      }, field(label("Your answer", "你的答案"), entry)));
+    if (fight.deadline) {
+      const timer = node("strong", "", "game-timer");
+      timer.dataset.deadline = fight.deadline;
+      privateGame.append(timer);
+    }
     if (round.used?.length) privateGame.append(node("p", label("Already said", "已说过"), "muted"), node("p", round.used.slice(-8).join(" · "), "used-recent"));
   }
 

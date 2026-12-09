@@ -8,7 +8,8 @@ import { select, showTimer } from "../games/game-view.js";
 import { createExperience, label, translatePage } from "./experience.js";
 import { appearanceControls, bilingual, preferences, roleText, savedValue, storeValue } from "./preferences.js";
 import { createLetters } from "./letters-phone.js";
-import { matchScores } from "../games/online-games.js";
+import { createRemote } from "../game-night-host/remote.js";
+import { battleGames, matchScores } from "../games/online-games.js";
 import { gameName } from "../games/catalog.js";
 
 const byId = (id) => document.getElementById(id);
@@ -229,8 +230,11 @@ function renderRequest(session) {
   requestedTeam.disabled = session.pendingTeam !== undefined || orderedTeams(session.scoreboard).length === 0;
   const team = session.roster[session.uid]?.teamId;
   const nominee = byId("nominate-leader");
-  // Only ask for a nomination when the host has Codenames lined up next.
-  const nominating = Boolean(team) && session.scoreboard.next === "codenames" && !session.scoreboard.round;
+  // Only ask for a nomination when the host has Codenames or a word game (for face-offs) lined up next.
+  const next = session.scoreboard.next;
+  const nominating = Boolean(team) && (next === "codenames" || battleGames.has(next)) && !session.scoreboard.round;
+  byId("nominate-text").textContent = next === "codenames" ? label("Nominate your Codenames clue-giver", "提名代号游戏提示者")
+    : label(`Nominate a teammate for ${gameName(next, preferences.language)} face-offs`, `提名队友参加${gameName(next, preferences.language)}单挑`);
   byId("nominate-label").hidden = !nominating;
   byId("nominate-help").hidden = !nominating;
   if (team) {
@@ -269,6 +273,7 @@ function lastRoom() {
 
 function openRoom(code, player) {
   active?.stop.forEach((stop) => stop());
+  active?.remote?.stop();
   rememberRoom(code, player.name, player.username);
   byId("rejoin-card").hidden = true;
   const session = { ...player, code, stop: [], roster: {}, preference: "", card: null, profiles: {} };
@@ -285,6 +290,8 @@ function openRoom(code, player) {
   function ended() {
     if (active !== session) return;
     session.stop.forEach((stop) => stop());
+    session.remote?.stop();
+    byId("remote-tab").hidden = true;
     active = undefined;
     forgetRoom();
     byId("joined-room").hidden = true;
@@ -346,6 +353,21 @@ function openRoom(code, player) {
         if (!session.inBriefing) renderGames(session);
       }
     }, playerError),
+    // The host can make this phone a co-host: it then gets a Host tab with a remote for the current game.
+    watchRoomDetail(code, `cohosts/${player.uid}`, (value) => {
+      if (active !== session) return;
+      const tab = byId("remote-tab");
+      if (value && !session.remote) {
+        session.remote = createRemote(byId("remote-panel"), code);
+        tab.hidden = false;
+      } else if (!value && session.remote) {
+        session.remote.stop();
+        delete session.remote;
+        tab.hidden = true;
+        byId("remote-panel").replaceChildren();
+        if (document.body.dataset.tab === "remote") document.querySelector('[data-page="play"]').click();
+      }
+    }, () => {}),
     watchRoomDetail(code, `nominations/${player.uid}`, (value) => {
       if (active !== session) return;
       session.nomination = value;
