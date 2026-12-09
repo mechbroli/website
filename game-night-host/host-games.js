@@ -1,8 +1,8 @@
 import { partyGames } from "../games/party-games.js";
-import { answerGames, canPass, charadeDecks, closeGame, controlGame, finishMatch, matchScores, topTeams, cropChoices, currentActions, games, prepareGame,
+import { answerGames, canPass, turnInfo, charadeDecks, closeGame, controlGame, finishMatch, matchScores, topTeams, cropChoices, currentActions, games, prepareGame,
   startGame, suggestedLeader, whispersModes } from "../games/online-games.js";
 import { decks } from "../games/decks.js";
-import { addBonusClue, beginMysteryGames, finishMysteryVote, openMysteryVote, releaseNextClue, reportedTasks, shuffledTasks, skipMysteryGame, startMystery,
+import { addBonusClue, beginMysteryGames, lockedGames, finishMysteryVote, openMysteryVote, releaseNextClue, reportedTasks, shuffledTasks, skipMysteryGame, startMystery,
   upcomingGame, updateLineup } from "../games/mystery.js";
 import { catalog, localText, gameName, interactiveGames, translationDecks } from "../games/catalog.js";
 import { shufflePlayers } from "../games/imposter.js";
@@ -264,46 +264,61 @@ export function createGameControls({ commit, getRoom }) {
     if (game === "crops") {
       fields.push(node("p", "Six rounds · the first joined player in each team locks in its choices. · 每队由队长在手机上提交。"));
     }
-    if (game === "charades" || game === "whispers") {
-      const team = select(teamOptions.filter(([id]) => members(id).length >= 2));
-      fields.push(field("Playing team · 上场队伍", team));
+    // Charades, Telephone and Lost in Translation: teams take timed turns, or whoever calls out first scores.
+    if (["charades", "whispers", "translation"].includes(game)) {
+      const style = select(game === "whispers" ? [["turns", "Teams take turns · 轮流上场"]]
+        : [["turns", "Teams take turns · 轮流上场"], ["open", "Whoever calls out first · 抢答"]], "turns");
+      const rounds = select([["1", "1 round · 1 轮"], ["2", "2 rounds · 2 轮"], ["3", "3 rounds · 3 轮"], ["4", "4"], ["5", "5"]], "2");
+      const seconds = select([["30", "30 s"], ["45", "45 s"], ["60", "60 s"], ["90", "90 s"], ["120", "2 min"]], "60");
+      const limit = select([["c10", "10 cards · 10 题"], ["c15", "15 cards · 15 题"], ["c20", "20 cards · 20 题"],
+        ["m3", "3 minutes · 3 分钟"], ["m5", "5 minutes · 5 分钟"], ["m10", "10 minutes · 10 分钟"]], "c10");
+      const roundsField = field("Rounds (every team plays once per round) · 轮数", rounds);
+      const secondsField = field("Time per turn · 每队时间", seconds);
+      const limitField = field("Game length · 游戏长度", limit);
+      const playing = teamOptions.filter(([id]) => members(id).length >= 2).map(([, name]) => name);
+      const note = node("p", "", "muted");
+      const sync = () => {
+        const open = style.value === "open";
+        roundsField.hidden = open;
+        secondsField.hidden = open || game === "whispers";
+        limitField.hidden = !open;
+        note.textContent = open
+          ? "One player gives clues, everyone shouts. Tap the team that called it first. The clue-giver changes after every card. · 一人出题，全场抢答；每题换人。"
+          : playing.length ? `Turn order: ${playing.join(" → ")}. Each team needs two joined players. · 出场顺序：${playing.join(" → ")}`
+            : "Each team that plays needs two joined players. · 每队至少两位玩家。";
+      };
+      style.addEventListener("change", sync);
+      sync();
+      fields.push(field("How teams play · 玩法", style), roundsField, secondsField, limitField, note);
+      const styleOptions = () => {
+        const [kind, amount] = [limit.value[0], Number(limit.value.slice(1))];
+        return { style: style.value, rounds: Number(rounds.value), seconds: Number(seconds.value),
+          ...(kind === "c" ? { cards: amount } : { minutes: amount }) };
+      };
       if (game === "charades") {
         const mode = select([["classic", "Classic · 经典"], ["relay", "Relay · 接力"]]);
         const theme = select(Object.entries(charadeDecks));
-        const actor = select(members(team.value));
-        team.addEventListener("change", () => actor.replaceChildren(...select(members(team.value)).children));
-        fields.push(field("Variation · 玩法", mode), field("Deck · 题库", theme), field("Actor · 表演者", actor));
-        gameOptions = () => ({ team: team.value, mode: mode.value, theme: theme.value, actor: actor.value });
-      } else {
+        const modeField = field("Guessing in a team turn · 队内猜题方式", mode);
+        style.addEventListener("change", () => { modeField.hidden = style.value === "open"; });
+        fields.push(modeField, field("Deck · 题库", theme));
+        gameOptions = () => ({ ...styleOptions(), mode: mode.value, theme: theme.value });
+      } else if (game === "whispers") {
         const mode = select(Object.entries(whispersModes));
         const language = select([["en", "English"], ["zh", "Mandarin · 普通话"]]);
         const languageField = field("Recital language · 独白语言", language);
         languageField.hidden = true;
         mode.addEventListener("change", () => { languageField.hidden = mode.value !== "recital"; });
         fields.push(field("Variation · 玩法", mode), languageField);
-        gameOptions = () => ({ team: team.value, mode: mode.value, language: language.value });
+        gameOptions = () => ({ ...styleOptions(), mode: mode.value, language: language.value });
+      } else {
+        const topic = select([["all", "All decks · 全部题库"],
+          ...Object.entries(translationDecks).map(([id, deck]) => [id, `${deck.names[0]} · ${deck.names[1]} (${deck.en.length + deck.zh.length})`])]);
+        const direction = select([["alternate", "Alternate · 交替"], ["zh", "Chinese → English · 中译英"], ["en", "English → Chinese · 英译中"]]);
+        fields.push(field("Deck · 题库", topic), field("Original → clues · 原文 → 提示", direction));
+        gameOptions = () => ({ ...styleOptions(), topic: topic.value, direction: direction.value });
       }
     }
 
-    if (game === "translation") {
-      const lead = select([["", "Random · 随机"], ...onlinePlayers.map(([uid, { name }]) => [uid, name])]);
-      const topic = select([["all", "All decks · 全部题库"],
-        ...Object.entries(translationDecks).map(([id, deck]) => [id, `${deck.names[0]} · ${deck.names[1]} (${deck.en.length + deck.zh.length})`])]);
-      const direction = select([["alternate", "Alternate · 交替"], ["zh", "Chinese → English · 中译英"], ["en", "English → Chinese · 英译中"]]);
-      const mode = select([["timed", "Timed team · 限时"], ["versus", "Head-to-head · 抢答"]]);
-      const team = select(teamOptions);
-      const other = select(teamOptions, teamOptions[1]?.[0]);
-      const another = field("Other team · 对方队伍", other);
-      another.hidden = true;
-      mode.addEventListener("change", () => { another.hidden = mode.value !== "versus"; });
-      fields.push(field("Clue-giver · 提示者", lead), field("Variation · 玩法", mode), field("Deck · 题库", topic),
-        field("Original → clues · 原文 → 提示", direction), field("Playing team · 上场队伍", team), another);
-      gameOptions = () => {
-        const pool = mode.value === "timed" ? members(team.value).map(([id]) => id) : onlinePlayers.map(([id]) => id);
-        return { lead: lead.value || shufflePlayers(pool)[0], mode: mode.value, topic: topic.value,
-          direction: direction.value, team: team.value, otherTeam: other.value };
-      };
-    }
     if (answerGames.has(game)) {
       let style = () => "";
       if (game === "who") {
@@ -378,8 +393,12 @@ export function createGameControls({ commit, getRoom }) {
       const shared = bilingualEditors("Optional prompt for everyone · 公开题目");
       const personal = bilingualEditors("Optional private prompt · 私人题目");
       const recipient = select([["", "Nobody · 无"], ...onlinePlayers.map(([uid, { name }]) => [uid, name])]);
-      fields.push(shared.row, field("Private prompt recipient · 私人题目接收者", recipient), personal.row);
-      gameOptions = () => ({ shared: shared.value(), privatePrompt: personal.value(), recipient: recipient.value });
+      const logAnswers = node("input");
+      logAnswers.type = "checkbox";
+      logAnswers.checked = catalog[game]?.group === "words";
+      fields.push(field("Players type what they said on their phone: it goes on the TV and scores a point for their team · 玩家在手机上提交答案，为本队得分", logAnswers),
+        shared.row, field("Private prompt recipient · 私人题目接收者", recipient), personal.row);
+      gameOptions = () => ({ shared: shared.value(), privatePrompt: personal.value(), recipient: recipient.value, logAnswers: logAnswers.checked });
     }
 
     const order = turnOrderPicker(onlinePlayers.map(([uid, { name }]) => [uid, name]), game === "heads" ? "random" : "none");
@@ -420,7 +439,8 @@ export function createGameControls({ commit, getRoom }) {
     const key = JSON.stringify([round.id, round.tick, round.stage, round.lastGuess, Object.keys(round.clues ?? {}).length, locked,
       round.intro, round.turn, round.order, Object.keys(round.answered ?? {}).length, round.groups, round.scoring, round.solved, round.used,
       round.recipientName, Boolean(round.display), round.card, round.rated, round.voted, round.breaches, round.tally, round.revealed,
-      room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner, room.taskReports]);
+      room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner, room.taskReports,
+      round.scores, round.team, round.actor, round.lead, round.cardNumber, round.tally, round.passed, round.turnResult]);
     if (activeKey === key) return;
     activeKey = key;
     // Keep the host's ticks while this game redraws, but never carry them into the next game.
@@ -568,7 +588,9 @@ export function createGameControls({ commit, getRoom }) {
       const used = input("", 60, false);
       tableStage.append(form("Add to answers so far · 添加已用答案", () => { if (used.value.trim()) update("used", used.value.trim()); },
         field("Answer said out loud · 已说过的答案", used)));
-      if (round.used?.length) tableStage.append(node("p", round.used.join(" · "), "muted"), button("Clear answers · 清空", () => update("usedClear")));
+      if (round.logAnswers) tableStage.append(node("p", "Players add answers from their phones. Each new answer scores a point for their team; repeats are ignored. · 玩家在手机上提交答案，每个新答案为本队得一分。", "muted"));
+      if (round.used?.length) tableStage.append(node("p", round.used.join(" · "), "muted"),
+        button("Undo last answer · 撤销上一个", () => update("usedUndo")), button("Clear the list · 清空列表", () => update("usedClear")));
       active.append(tableStage);
       const shared = bilingualEditors("Share a prompt on phones and TV · 向玩家和大屏发布题目");
       const personal = bilingualEditors("Send privately · 私人题目");
@@ -579,15 +601,34 @@ export function createGameControls({ commit, getRoom }) {
           field("Recipient · 接收者", recipient), personal.row));
       }
     }
+    const turnTeam = (id) => room.scoreboard.teams?.[id]?.name ?? "Team";
+    // Whoever calls out first: one button per team. Team turns: one Correct button for the team playing.
+    const teamButtons = (actionName) => Object.keys(round.scores ?? {}).map((team) => {
+      const scored = button(`${turnTeam(team)} got it · 答对`, () => update(actionName, team));
+      if (round.deadline) scored.dataset.actingDeadline = round.deadline;
+      return scored;
+    });
+    if (round.game === "whispers" && round.recital && round.turnResult && ["turnOver", "complete"].includes(round.stage)) {
+      const points = number(round.turnResult.points, 0, 999);
+      tools.append(node("p", `Scored automatically: ${round.recital.matched} of ${round.recital.total} words kept · 自动计分：${round.recital.matched}/${round.recital.total}`, "game-result"),
+        form("Fix the score · 修改得分", () => update("fixTurnScore", points.valueAsNumber), field("Points for that turn · 本轮得分", points)));
+    }
+    if (["charades", "whispers", "translation"].includes(round.game) && round.stage === "turnOver") {
+      const info = turnInfo(round);
+      const last = round.turnResult;
+      if (last) tools.append(node("p", `${turnTeam(last.team)} scored ${last.points} that turn · 本轮得 ${last.points} 分`, "game-result"));
+      tools.append(button(`Start ${turnTeam(round.team)}’s turn · 开始 (round ${info.number} of ${info.rounds})`, () => update("nextTurn")));
+    }
     if (round.game === "translation" && round.stage === "playing") {
-      for (const [side, team] of Object.entries(round.teams)) {
-        const correct = button(`Correct · ${room.scoreboard.teams[team].name}`, () => update("translationPoint", side));
-        if (round.deadline) correct.dataset.actingDeadline = round.deadline;
+      if (round.style === "open") tools.append(...teamButtons("translationPoint"));
+      else {
+        const correct = button(`Correct · ${turnTeam(round.team)} +1`, () => update("translationPoint", round.team));
+        correct.dataset.actingDeadline = round.deadline;
         tools.append(correct);
       }
       const pass = button("Next card / pass · 换题", () => update("translationPass"), !canPass(round));
       if (round.deadline) pass.dataset.actingDeadline = round.deadline;
-      tools.append(pass, button("Finish round · 结束此局", () => update("finishTranslation")));
+      tools.append(pass, button(round.style === "open" ? "Finish game · 结束" : "End this turn · 结束本轮", () => update("finishTranslation")));
     }
     if (round.game === "imposter") {
       if (round.stage === "clues") tools.append(button("Open suspect vote · 开始投票", () => update("openVote")));
@@ -612,10 +653,15 @@ export function createGameControls({ commit, getRoom }) {
       if (round.stage === "revealed") tools.append(button(round.step === 5 ? "Show winner · 公布赢家" : "Next round · 下一轮", () => update("advanceCrops")));
     }
     if (round.game === "charades" && round.stage === "acting") {
-      const right = button("Correct · 答对", () => update("markCharade", "correct"));
       const pass = button("Pass · 跳过", () => update("markCharade", "pass"), !canPass(round));
-      right.dataset.actingDeadline = pass.dataset.actingDeadline = round.deadline;
-      tools.append(right, pass, button("Finish turn · 结束回合", () => update("finishCharades")));
+      if (round.deadline) pass.dataset.actingDeadline = round.deadline;
+      if (round.style === "open") tools.append(...teamButtons("markCharade"));
+      else {
+        const right = button(`Correct · ${turnTeam(round.team)} +1`, () => update("markCharade", "correct"));
+        right.dataset.actingDeadline = round.deadline;
+        tools.append(right);
+      }
+      tools.append(pass, button(round.style === "open" ? "Finish game · 结束" : "End this turn · 结束本轮", () => update("finishCharades")));
     }
     if (round.game === "whispers" && round.stage === "judging") {
       tools.append(node("p", `Original prompt for host · ${room.roundSecret.prompt.join(" / ")}`));
@@ -669,7 +715,9 @@ export function createGameControls({ commit, getRoom }) {
     const mystery = room.scoreboard.mystery;
     const lineup = mystery?.lineup ?? room.lineupDraft ?? [];
     const sheet = Object.keys(room.mysteryBank?.clues ?? {}).length > 0;
-    const key = JSON.stringify([lineup, mystery?.id, mystery?.nextGame, room.mysteryClues, mystery?.clues, sheet]);
+    const locked = lockedGames(room);
+    const editable = !mystery || ["briefing", "playing"].includes(mystery.stage);
+    const key = JSON.stringify([lineup, mystery?.id, mystery?.nextGame, mystery?.stage, locked, room.mysteryClues, mystery?.clues, sheet]);
     if (lineupKey === key) return;
     if (document.activeElement?.closest("#lineup-controls .lineup-clues")) return;
     lineupKey = key;
@@ -679,7 +727,7 @@ export function createGameControls({ commit, getRoom }) {
     // Clues written in advance move with their game when the lineup is reordered.
     function revise(callback) {
       commit((current) => {
-        const draft = [...(current.lineupDraft ?? [])];
+        const draft = [...(current.scoreboard.mystery?.lineup ?? current.lineupDraft ?? [])];
         const clues = draft.map((_, index) => current.mysteryClues?.[index] ?? null);
         callback(draft, clues);
         const error = updateLineup(current, draft);
@@ -690,17 +738,19 @@ export function createGameControls({ commit, getRoom }) {
     lineup.forEach((id, index) => {
       const row = node("li");
       row.append(node("span", gameName(id)));
-      if (!mystery) {
+      if (index < (mystery?.nextGame ?? 0)) row.dataset.played = "";
+      if (mystery && index === mystery.nextGame) row.dataset.current = "";
+      if (editable && index >= locked) {
         const swap = (list, a, b) => { [list[a], list[b]] = [list[b], list[a]]; };
-        const up = button("↑", () => revise((draft, clues) => { swap(draft, index, index - 1); swap(clues, index, index - 1); }), index === 0);
+        const up = button("↑", () => revise((draft, clues) => { swap(draft, index, index - 1); swap(clues, index, index - 1); }), index <= locked);
         const down = button("↓", () => revise((draft, clues) => { swap(draft, index, index + 1); swap(clues, index, index + 1); }), index === lineup.length - 1);
         const remove = button("Remove · 移除", () => revise((draft, clues) => { draft.splice(index, 1); clues.splice(index, 1); }));
         up.setAttribute("aria-label", `Move game ${index + 1} up`);
         down.setAttribute("aria-label", `Move game ${index + 1} down`);
         row.append(up, down, remove);
-      } else if (index === mystery.nextGame) row.dataset.current = "";
+      } else if (mystery) row.append(node("small", index < mystery.nextGame ? "Played · 已玩" : "Playing now · 进行中", "muted"));
       // Clues written in advance for this game; only the host page can read them. Not needed with a clue sheet.
-      if (!sheet && (!mystery || index >= (mystery.nextGame ?? 0))) {
+      if (!sheet && editable && index >= locked) {
         const saved = Object.values(room.mysteryClues?.[index] ?? {});
         const pairOf = (clue) => typeof clue === "string" ? [clue, ""] : [clue?.en ?? "", clue?.zh ?? ""];
         const clues = node("details", undefined, "lineup-clues");
@@ -721,7 +771,7 @@ export function createGameControls({ commit, getRoom }) {
     });
     lineupControls.append(node("h3", "Game lineup · 游戏顺序"));
     if (lineup.length) lineupControls.append(list);
-    if (!mystery) {
+    if (editable) {
       const choices = select(Object.entries(games));
       const add = form("Add to lineup · 加入顺序", () => revise((draft) => draft.push(choices.value)), field("Game · 游戏", choices));
       lineupControls.append(add);

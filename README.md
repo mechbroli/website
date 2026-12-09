@@ -88,3 +88,12 @@ Guests: Brandon, Kevin, May
 ```
 
 Numbers are stages: 1 vague, 2 decoy, 3 poem or tie-breaker, 4 sharp. Lines under a clue belong to it, which suits poems. Write `English || 中文` for a clue in both languages. Lines starting with `#` are notes for the host. Keep clue sheets out of the website folder: anything uploaded to GitHub Pages can be read by anyone.
+
+## What's new: team turns and phone-scored answers
+
+- **Charades, Telephone and Lost in Translation** have a **How teams play** setting.
+  - **Teams take turns:** pick 1–5 rounds and a time per turn. Every team plays once per round, in team order, and the actor or clue-giver changes each round. After each turn, press **Start (team)’s turn**. The game ends after the last team's last turn.
+  - **Whoever calls out first** (Charades and Lost in Translation): one player gives clues, everyone shouts, and you tap the team that got it. The clue-giver changes after every card. Play 10, 15 or 20 cards, or 3, 5 or 10 minutes.
+- **Form a Sentence and the other word games:** players type what they said on their phone. It joins **Already said** on the TV with their name and scores a point for their team. Repeats score nothing. **Undo last answer** removes a bad one. The setting is on by default for word games and can be switched on for any table game.
+- **Telephone recital scores itself:** when the last player types their retelling, it scores one point per word of the original they kept (each Chinese character counts as a word; a repeated word only counts as often as it's in the original). **Fix the score** on the host page corrects it.
+- **Mystery roles stay hidden on phones:** the Play tab shows **Tap to see your mystery role**; the role, secret task and Done button are inside. Secret tasks no longer pop up full screen.

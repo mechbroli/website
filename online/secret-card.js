@@ -33,8 +33,9 @@ export function describeSecret(session) {
       if (uid === round.lead) secret.actions.push({ kind: "pass", text: passLabel(round), disabled: !canPass(round) });
     }
     if (round.game === "charades" && uid === round.actor) {
-      secret.actions.push({ kind: "correct", text: label("Got it right", "猜对了") },
-        { kind: "pass", text: passLabel(round), disabled: !canPass(round) });
+      if (round.style !== "open") secret.actions.push({ kind: "correct", text: label("Got it right", "猜对了") });
+      secret.actions.push({ kind: "pass", text: passLabel(round), disabled: !canPass(round) });
+      if (round.style === "open") secret.note = label("Act it out. Whoever shouts it first scores for their team.", "开始表演，先猜中的队伍得分。");
     }
   } else if (card?.localizedPrompt) {
     secret = { ...base, main: localText(card.localizedPrompt, lang) };
@@ -53,13 +54,8 @@ export function describeSecret(session) {
     }
     if (card.signal) secret = { ...base, main: pair(card.signal, lang), note: label("Your team's secret signal", "你们队的暗号") };
   }
-  const mission = session.mysteryCard?.mission;
-  if (!secret && mission?.roundId === round.id) {
-    const done = session.taskReport === round.id;
-    secret = { ...base, kind: "task", role: label("Secret task", "秘密任务"), main: localText(mission.text, lang),
-      note: done ? label("Reported done ✓", "已报告完成 ✓") : label("Do it during this game without getting caught, then tap Done.", "在本局中完成，别被发现，然后点“完成”。"),
-      actions: [{ kind: "task", text: done ? label("Done ✓", "已完成 ✓") : label("Done", "完成"), disabled: done }] };
-  }
+  // Mystery Night secret tasks never pop up: a card appearing only on imposters' phones would give them away.
+  // They're inside the tap-to-reveal role panel on the Play tab instead.
   if (!secret) return null;
   secret.key = JSON.stringify([round.id, secret.role, secret.main, secret.lines, secret.actions.map((action) => action.kind === "task" ? "task" : [action.text, action.disabled]), secret.kind === "task" ? null : secret.note]);
   return secret;

@@ -124,29 +124,160 @@ function nextPots(round, secret) {
   round.stage = "choosing";
 }
 
+// ---- Team turns, shared by Charades, Telephone and Lost in Translation ----
+// "turns": each team takes a timed turn, for a set number of rounds. "open": one player gives clues and
+// whoever calls out first scores for their team (Charades and Lost in Translation only).
+const minimumForTurns = 2;
+
+export function turnTeams(room, round) {
+  return gameTeams(room).map(([id]) => id).filter((id) => memberIds(round, id).length >= minimumForTurns);
+}
+
+export function turnInfo(round) {
+  const turns = round?.turns;
+  if (!turns) return null;
+  return { team: turns.order[turns.index % turns.order.length], number: Math.floor(turns.index / turns.order.length) + 1,
+    rounds: turns.rounds, turn: turns.index + 1, total: turns.order.length * turns.rounds };
+}
+
+function setupStyle(room, round, options, now) {
+  round.style = round.game !== "whispers" && options.style === "open" ? "open" : "turns";
+  round.scores = {};
+  round.passLimit = passLimit(options);
+  round.turnLength = [30, 45, 60, 90, 120].includes(options.seconds) ? options.seconds * 1000 : 60000;
+  if (round.style === "open") {
+    const everyone = Object.keys(round.players);
+    if (everyone.length < 2) return "Wait for at least two players.";
+    round.rotation = everyone;
+    round.spot = 0;
+    round.cardNumber = 0;
+    round.limit = Number.isInteger(options.cards) && options.cards > 0 ? { cards: Math.min(options.cards, 50) }
+      : { ms: ([3, 5, 10].includes(options.minutes) ? options.minutes : 5) * 60000 };
+    if (round.limit.ms) round.deadline = now + round.limit.ms;
+    for (const team of gameTeams(room).map(([id]) => id)) round.scores[team] = 0;
+    return;
+  }
+  const order = turnTeams(room, round);
+  if (!order.length) return `Each team that plays needs at least ${minimumForTurns} joined players.`;
+  round.turns = { order, rounds: Number.isInteger(options.rounds) && options.rounds >= 1 && options.rounds <= 5 ? options.rounds : 1, index: 0 };
+  for (const team of order) round.scores[team] = 0;
+}
+
+// Start the current team's turn: pick who acts or gives clues, deal a card and start the clock.
+function beginTurn(room, round, now) {
+  const info = turnInfo(round);
+  round.team = info.team;
+  const players = memberIds(round, round.team);
+  const k = info.number - 1;
+  round.passed = 0;
+  round.correct = 0;
+  delete round.lastGuess;
+  delete round.answer;
+  delete round.turnResult;
+  delete round.recital;
+  if (round.game === "whispers") {
+    const start = k % players.length;
+    Object.assign(round, { lineup: [...players.slice(start), ...players.slice(0, start)], step: 0, stage: "passing" });
+    delete round.deadline;
+    drawActingCard(room, round, room.roundSecret);
+    return;
+  }
+  round.deadline = now + round.turnLength;
+  if (round.game === "charades") {
+    const actor = players[k % players.length];
+    Object.assign(round, { actor, lineup: players.filter((uid) => uid !== actor), step: 0, stage: "acting" });
+    drawActingCard(room, round, room.roundSecret);
+  } else {
+    round.lead = players[k % players.length];
+    round.stage = "playing";
+    drawTranslation(room, round, room.roundSecret);
+  }
+}
+
+// A team's turn is over: hand over to the next team, or end the game after the last turn.
+function endTurn(room, round) {
+  if (round.style === "open" || !round.turns) {
+    completeRound(round);
+    return;
+  }
+  round.turnResult = { team: round.team, points: round.correct ?? 0 };
+  if (round.turns.index + 1 >= round.turns.order.length * round.turns.rounds) {
+    completeRound(round);
+    return;
+  }
+  round.turns.index += 1;
+  round.team = turnInfo(round).team;
+  round.stage = "turnOver";
+  delete round.deadline;
+  if (round.game !== "whispers") delete round.lastGuess;
+  room.gameCards = {};
+}
+
+function recitalOriginal(secret) {
+  return secret.prompt[secret.language === "zh" ? 1 : 0];
+}
+
+// Words in a recital: each Chinese character counts as one, other words are split on spaces and punctuation.
+function recitalWords(text) {
+  return String(text ?? "").toLocaleLowerCase().normalize("NFKC").replace(/['’]/g, "").match(/\p{Script=Han}|[\p{L}\p{N}]+/gu) ?? [];
+}
+
+// Count words the guess shares with the original. A word said once only counts once, however often the original repeats it.
+export function recitalScore(original, guess) {
+  const wanted = new Map();
+  for (const word of recitalWords(original)) wanted.set(word, (wanted.get(word) ?? 0) + 1);
+  let matched = 0;
+  for (const word of recitalWords(guess)) {
+    const left = wanted.get(word) ?? 0;
+    if (left > 0) {
+      matched += 1;
+      wanted.set(word, left - 1);
+    }
+  }
+  return matched;
+}
+
+function judgeWhispers(room, round, value) {
+  round.correct = value;
+  score(round, round.team, value);
+  round.answer = round.mode === "recital" ? [recitalOriginal(room.roundSecret)] : room.roundSecret.prompt;
+  if (round.mode === "recital") round.recital = { matched: value, total: recitalWords(recitalOriginal(room.roundSecret)).length };
+  endTurn(room, round);
+}
+
+function score(round, team, amount = 1) {
+  round.scores ??= {};
+  round.scores[team] = (round.scores[team] ?? 0) + amount;
+}
+
+// Whoever-calls-first: the next player in the room takes over after each card that's guessed.
+function nextOpenClueGiver(round) {
+  round.spot = (round.spot + 1) % round.rotation.length;
+  round.passed = 0;
+}
+
+function openCardsDone(round) {
+  return round.limit?.cards && round.cardNumber >= round.limit.cards;
+}
+
 function startActing(room, round, secret, options, seed, now) {
-  const team = options.team;
-  const players = memberIds(round, team);
-  if (players.length < 2) return "Choose a team with at least two joined players.";
   if (!seed.deck.length) return "Choose an available prompt deck.";
+  const error = setupStyle(room, round, options, now);
+  if (error) return error;
   const seen = new Set(room.deckHistory?.[round.game] ?? []);
   secret.deck = seed.deck.filter((card) => !seen.has(card[0]));
   if (!secret.deck.length) {
     secret.deck = seed.deck;
+    room.deckHistory ??= {};
     room.deckHistory[round.game] = [];
   }
-  round.team = team;
   round.mode = options.mode;
-  round.passLimit = passLimit(options);
-  if (round.game === "charades") {
-    const actor = players.includes(options.actor) ? options.actor : players[0];
-    Object.assign(round, { actor, lineup: players.filter((uid) => uid !== actor), step: 0, stage: "acting",
-      passed: 0, correct: 0, deadline: now + 60000 });
-  } else {
-    Object.assign(round, { lineup: players, step: 0, stage: "passing" });
-    secret.language = options.language;
-  }
-  drawActingCard(room, round, secret);
+  if (round.game === "whispers") secret.language = options.language;
+  room.roundSecret = secret;
+  if (round.style === "open") {
+    Object.assign(round, { actor: round.rotation[0], lineup: [], step: 0, stage: "acting", passed: 0, correct: 0 });
+    drawActingCard(room, round, secret);
+  } else beginTurn(room, round, now);
 }
 
 function drawActingCard(room, round, secret) {
@@ -156,10 +287,12 @@ function drawActingCard(room, round, secret) {
     room.deckHistory ??= {};
     room.deckHistory[round.game] = [...(room.deckHistory[round.game] ?? []), next[0]];
   }
+  room.gameCards = {};
   for (const uid of Object.keys(round.players)) {
     let role = "Spectator";
     if (round.game === "charades") {
       if (uid === round.actor) role = "Actor";
+      else if (round.style === "open") role = "Guesser";
       else if (round.lineup.includes(uid)) role = round.mode === "classic" || uid === round.lineup[round.step] ? "Guesser" : "Waiting guesser";
     } else if (round.lineup.includes(uid)) role = uid === round.lineup.at(-1) ? "Final guesser" : "Relay player";
     const card = { id: round.id, role };
@@ -179,6 +312,7 @@ function completeRound(round, winner) {
 function startTableGame(room, round, secret, options) {
   round.kind = "table";
   round.stage = "playing";
+  if (options.logAnswers) round.logAnswers = true;
   if (localText(options.shared)) round.shared = options.shared;
   const recipient = options.recipient;
   if (recipient && Object.hasOwn(round.players, recipient) && localText(options.privatePrompt)) {
@@ -188,21 +322,16 @@ function startTableGame(room, round, secret, options) {
 }
 
 function startTranslation(room, round, secret, options, seed, now) {
-  if (!Object.hasOwn(round.players, options.lead)) return "Choose a joined clue-giver.";
-  if (!room.scoreboard.teams?.[options.team]) return "Choose the playing team.";
-  if (options.mode === "versus" && (options.otherTeam === options.team || !room.scoreboard.teams[options.otherTeam])) {
-    return "Choose two different teams for Head-to-head.";
-  }
-  Object.assign(round, { stage: "playing", lead: options.lead, mode: options.mode, passed: 0, cardNumber: 0,
-    teams: { first: options.team }, points: { first: 0 }, passLimit: passLimit(options) });
-  if (options.mode === "timed") round.deadline = now + 60000;
-  else {
-    round.teams.second = options.otherTeam;
-    round.points.second = 0;
-  }
+  const error = setupStyle(room, round, options, now);
+  if (error) return error;
+  round.cardNumber = 0;
   secret.direction = options.direction;
   secret.decks = seed;
-  drawTranslation(room, round, secret);
+  room.roundSecret = secret;
+  if (round.style === "open") {
+    Object.assign(round, { stage: "playing", lead: round.rotation[0], passed: 0 });
+    drawTranslation(room, round, secret);
+  } else beginTurn(room, round, now);
 }
 
 function drawTranslation(room, round, secret) {
@@ -226,7 +355,7 @@ function drawTranslation(room, round, secret) {
   room.deckHistory.translation = [...used, prompt];
   round.cardNumber += 1;
   round.source = source;
-  room.gameCards[round.lead] = { id: round.id, role: "Clue-giver", prompt: [prompt] };
+  room.gameCards = { [round.lead]: { id: round.id, role: "Clue-giver", prompt: [prompt] } };
 }
 
 // Passes per turn, set by the host: a number, or -1 for unlimited. Older rounds default to 2.
@@ -370,6 +499,24 @@ function cleanBlocks(blocks) {
   })).filter((block) => block.text || block.items?.length);
 }
 
+// "Already said": an answer, who said it, and a point for their team (host-added answers score nothing).
+function addUsed(round, text, uid) {
+  const clean = String(text).trim().slice(0, 60);
+  const key = normalise(clean);
+  round.usedKeys ??= [];
+  if (!key || round.usedKeys.includes(key)) return false;
+  const player = uid ? round.players?.[uid] : null;
+  round.used = [...(round.used ?? []), player ? `${clean} · ${player.name}` : clean];
+  round.usedKeys.push(key);
+  round.log ??= [];
+  round.log.push(player?.teamId ? { team: player.teamId } : { team: "" });
+  if (player?.teamId) {
+    round.tally ??= {};
+    round.tally[player.teamId] = (round.tally[player.teamId] ?? 0) + 1;
+  }
+  return true;
+}
+
 function sharedControl(room, round, action, value) {
   if (action === "begin") { delete round.intro; return true; }
   if (action === "showIntro") { round.intro = true; return true; }
@@ -384,10 +531,17 @@ function sharedControl(room, round, action, value) {
     return true;
   }
   if (action === "used" && typeof value === "string" && value.trim()) {
-    round.used = [...(round.used ?? []), value.trim().slice(0, 60)].slice(-60);
+    addUsed(round, value, null);
     return true;
   }
-  if (action === "usedClear") { delete round.used; return true; }
+  if (action === "usedUndo" && round.log?.length) {
+    const last = round.log.pop();
+    round.used.pop();
+    round.usedKeys.pop();
+    if (last.team && round.tally?.[last.team]) round.tally[last.team] -= 1;
+    return true;
+  }
+  if (action === "usedClear") { delete round.used; delete round.usedKeys; delete round.log; return true; }
   if (action === "timer") {
     if (Number.isFinite(value?.deadline)) round.timer = { deadline: value.deadline };
     else if (Number.isFinite(value?.remaining)) round.timer = { remaining: value.remaining };
@@ -459,6 +613,7 @@ export function canProcess(round, uid, action, now) {
   if (round.kind === "answers") {
     return round.stage === "answering" && action.kind === "answer" && Boolean(action.text?.trim()) && !round.answered?.[uid];
   }
+  if (round.kind === "table") return Boolean(round.logAnswers) && action.kind === "answer" && Boolean(action.text?.trim());
   if (round.game === "imposter") {
     return (round.stage === "clues" && action.kind === "clue" && action.text?.trim() && !round.clues?.[uid])
       || (round.stage === "voting" && action.kind === "suspect" && action.target !== uid && Object.hasOwn(round.players, action.target));
@@ -477,8 +632,9 @@ export function canProcess(round, uid, action, now) {
       && (!round.deadline || now <= round.deadline);
   }
   if (round.game === "charades") {
-    if (now > round.deadline) return false;
-    if (uid === round.actor) return action.kind === "correct" || (action.kind === "pass" && canPass(round));
+    if (round.stage !== "acting" || (round.deadline && now > round.deadline)) return false;
+    if (uid === round.actor) return (action.kind === "correct" && round.style !== "open") || (action.kind === "pass" && canPass(round));
+    if (round.style === "open") return false;
     return action.kind === "guess" && action.text?.trim()
       && (round.mode === "classic" ? round.lineup.includes(uid) : uid === round.lineup[round.step]);
   }
@@ -529,7 +685,15 @@ function applyCharadeAction(room, round, action) {
   delete round.lastGuess;
   if (action.kind === "correct") {
     round.correct += 1;
+    score(round, round.team);
     if (round.mode === "relay") round.step = (round.step + 1) % round.lineup.length;
+  } else if (action.kind === "team") {
+    // Whoever called out first: their team scores and the next player acts.
+    score(round, action.team);
+    round.cardNumber = (round.cardNumber ?? 0) + 1;
+    nextOpenClueGiver(round);
+    round.actor = round.rotation[round.spot];
+    if (openCardsDone(round)) { completeRound(round); room.gameCards = {}; return; }
   } else {
     round.passed += 1;
   }
@@ -557,6 +721,12 @@ export function processActions(room, id, now) {
     delete room.inbox;
     return;
   }
+  if (round.kind === "table") {
+    // Players log answers they said out loud. A repeat scores nothing.
+    for (const [uid, action] of entries) addUsed(round, action.text, uid);
+    delete room.inbox;
+    return;
+  }
   if (round.kind === "answers") {
     room.roundSecret ??= {};
     room.roundSecret.answers ??= {};
@@ -577,6 +747,8 @@ export function processActions(room, id, now) {
     } else {
       round.lastGuess = action.text.trim();
       round.stage = "judging";
+      // Recitals score themselves: one point per word (or Chinese character) of the original that the guesser kept.
+      if (round.mode === "recital") judgeWhispers(room, round, recitalScore(recitalOriginal(room.roundSecret), round.lastGuess));
     }
   }
   round.lastAction = { player: nameOf(round, uid), kind: action.kind };
@@ -716,17 +888,33 @@ export function controlGame(room, id, action, value, now) {
     round.recipientName = round.players[value.recipient].name;
     return;
   }
+  if (action === "nextTurn" && round.stage === "turnOver" && ["charades", "whispers", "translation"].includes(round.game)) {
+    beginTurn(room, round, now);
+    round.tick += 1;
+    delete room.inbox;
+    return;
+  }
   if (round.game === "translation" && round.stage === "playing") {
-    if (action === "finishTranslation") completeRound(round);
-    else if (round.deadline && now > round.deadline) return "Time is up.";
-    else if (action === "translationPoint" && Object.hasOwn(round.points, value)) {
-      round.points[value] += 1;
-      drawTranslation(room, round, room.roundSecret);
+    if (action === "finishTranslation") { endTurn(room, round); if (round.stage === "complete") room.gameCards = {}; }
+    else if (round.deadline && now > round.deadline) return "Time is up. End the turn.";
+    else if (action === "translationPoint") {
+      if (round.style === "open") {
+        if (!room.scoreboard.teams?.[value]) return "Choose a team.";
+        score(round, value);
+        nextOpenClueGiver(round);
+        round.lead = round.rotation[round.spot];
+      } else {
+        score(round, round.team);
+        round.correct = (round.correct ?? 0) + 1;
+      }
+      if (openCardsDone(round)) { completeRound(round); room.gameCards = {}; }
+      else drawTranslation(room, round, room.roundSecret);
     } else if (action === "translationPass" && canPass(round)) {
       round.passed += 1;
       drawTranslation(room, round, room.roundSecret);
     } else return "That move isn’t available.";
     round.tick += 1;
+    delete room.inbox;
     return;
   }
   if (action === "resolveCrops") return resolveCrops(room);
@@ -743,15 +931,22 @@ export function controlGame(room, id, action, value, now) {
     round.solution = { word: room.roundSecret.word, imposters: room.roundSecret.imposters };
     completeRound(round);
   } else if (action === "markCharade" && round.game === "charades" && round.stage === "acting" &&
-      now <= round.deadline && (value === "correct" || (value === "pass" && canPass(round)))) {
-    applyCharadeAction(room, round, { kind: value });
+      (!round.deadline || now <= round.deadline) &&
+      ((value === "correct" && round.style !== "open") || (value === "pass" && canPass(round)) ||
+        (round.style === "open" && room.scoreboard.teams?.[value]))) {
+    applyCharadeAction(room, round, value === "correct" || value === "pass" ? { kind: value } : { kind: "team", team: value });
   } else if (action === "finishCharades" && round.game === "charades" && round.stage === "acting") {
-    completeRound(round);
+    endTurn(room, round);
+    if (round.stage === "complete") room.gameCards = {};
   } else if (action === "judgeWhispers" && round.game === "whispers" && round.stage === "judging" &&
     Number.isInteger(value) && value >= 0 && value <= (round.mode === "recital" ? 999 : 1)) {
-    round.correct = value;
-    round.answer = round.mode === "recital" ? [room.roundSecret.prompt[room.roundSecret.language === "zh" ? 1 : 0]] : room.roundSecret.prompt;
-    completeRound(round);
+    judgeWhispers(room, round, value);
+  } else if (action === "fixTurnScore" && round.turnResult && ["turnOver", "complete"].includes(round.stage) &&
+    Number.isInteger(value) && value >= 0 && value <= 999) {
+    // The host corrects the last turn's score, e.g. after checking an automatic recital score.
+    score(round, round.turnResult.team, value - round.turnResult.points);
+    round.turnResult.points = value;
+    if (round.recital) round.recital.fixed = true;
   } else {
     return "That action is no longer available.";
   }
@@ -769,10 +964,10 @@ export function liveScores(round) {
     for (const uid of Object.keys(round.solved ?? {})) addPoints(solved, { [round.players[uid]?.teamId]: 1 });
     return solved;
   }
-  if ((round.game === "charades" || round.game === "whispers") && round.team) return round.correct ? { [round.team]: round.correct } : {};
-  if (round.game === "translation" && round.points && round.teams) {
-    return Object.fromEntries(Object.entries(round.points).filter(([, points]) => points).map(([side, points]) => [round.teams[side], points]));
+  if (["charades", "whispers", "translation"].includes(round.game) && round.scores) {
+    return Object.fromEntries(Object.entries(round.scores).filter(([, points]) => points));
   }
+  if (round.kind === "table" && round.tally) return Object.fromEntries(Object.entries(round.tally).filter(([, points]) => points));
   if (round.winner && typeof round.winner === "string") return { [round.winner]: 1 };
   return {};
 }

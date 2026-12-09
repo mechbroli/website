@@ -31,10 +31,29 @@ export function upcomingGame(mystery) {
   return mystery?.lineup?.[mystery.nextGame ?? 0];
 }
 
+// How many games at the start of the lineup can't change: those already played, plus the one being played now.
+export function lockedGames(room) {
+  const mystery = room.scoreboard.mystery;
+  if (!mystery) return 0;
+  if (!["briefing", "playing"].includes(mystery.stage)) return mystery.lineup?.length ?? 0;
+  const next = mystery.nextGame ?? 0;
+  return next + (room.scoreboard.round && upcomingGame(mystery) === room.scoreboard.round.game ? 1 : 0);
+}
+
 export function updateLineup(room, lineup) {
-  if (room.scoreboard.mode !== "mystery" || room.scoreboard.mystery) return "Edit the lineup before starting the mystery.";
+  if (room.scoreboard.mode !== "mystery") return "The lineup is only for Mystery Night.";
   if (lineup.length > 30 || lineup.some((id) => !Object.hasOwn(catalog, id))) return "Choose up to 30 games from the game list.";
-  room.lineupDraft = lineup;
+  const mystery = room.scoreboard.mystery;
+  if (!mystery) {
+    room.lineupDraft = lineup;
+    return;
+  }
+  const locked = lockedGames(room);
+  const current = mystery.lineup ?? [];
+  if (locked >= current.length && lineup.length === current.length) return "The lineup can’t change now.";
+  if (lineup.slice(0, locked).join() !== current.slice(0, locked).join()) return "Games already played (or being played) can’t be moved. Reload and try again.";
+  mystery.lineup = lineup;
+  mystery.nextGame ??= 0;
 }
 
 export function beginMysteryGames(room) {

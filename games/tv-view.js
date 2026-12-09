@@ -172,7 +172,7 @@ function tableView(main, round) {
   }
   if (round.recipientName) section.append(node("p", `Secret card sent to ${round.recipientName} · 私人题目已发给 ${round.recipientName}`, "tv-sub"));
   if (round.used?.length) {
-    const used = node("ul", undefined, "tv-used");
+    const used = node("ul", undefined, round.logAnswers ? "tv-used tv-scored" : "tv-used");
     used.setAttribute("aria-label", "Answers already used");
     round.used.forEach((answer) => used.append(node("li", answer)));
     section.append(node("p", "Already said · 已说过", "tv-kicker"), used);

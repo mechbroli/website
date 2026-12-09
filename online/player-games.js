@@ -97,9 +97,14 @@ export function createPlayerGames(reportError) {
       if (kept.focused) next.focus();
     });
     privateGame.replaceChildren();
-    privateGame.hidden = !round?.stage || !card;
-    if (!round?.stage || !card) return;
+    const logging = round?.kind === "table" && round.logAnswers && round.stage !== "complete" && round.players?.[uid] && !round.intro;
+    privateGame.hidden = !round?.stage || (!card && !logging);
+    if (!round?.stage || (!card && !logging)) return;
     const lang = preferences.language;
+    if (!card) {
+      appendAnswerLog(session, round);
+      return;
+    }
     privateGame.append(node("h2", roleText(card.role, lang), "game-result"));
     if (round.order?.length && !round.intro && round.stage !== "complete") {
       const turn = round.order.indexOf(uid) - (round.turn ?? 0);
@@ -111,6 +116,7 @@ export function createPlayerGames(reportError) {
       card.prompt.forEach((text) => privateGame.append(node("p", text, "private-prompt")));
     }
     if (card.localizedPrompt) privateGame.append(node("p", localText(card.localizedPrompt, lang), "private-prompt"));
+    if (logging) appendAnswerLog(session, round);
     if (round.game === "translation") {
       privateGame.append(node("p", round.source === "zh"
         ? label("Give your clues in English. Keep the original phrase on your phone.", "请用英语给提示，原文仅在你的手机上显示。")
@@ -314,10 +320,18 @@ export function createPlayerGames(reportError) {
     }
     if (round.game === "charades") {
       if (uid === round.actor && !locked) {
-        const correct = button(bilingual("Correct · 答对", preferences.language), () => push({ kind: "correct" }));
         const pass = button(bilingual("Pass · 跳过", preferences.language), () => push({ kind: "pass" }), !canPass(round));
-        correct.dataset.actingDeadline = pass.dataset.actingDeadline = round.deadline;
-        privateGame.append(correct, pass);
+        if (round.deadline) pass.dataset.actingDeadline = round.deadline;
+        if (round.style === "open") {
+          waiting("Act it out. The host taps whichever team shouts it first. · 开始表演，主持人会记下先猜中的队伍。");
+          privateGame.append(pass);
+        } else {
+          const correct = button(bilingual("Correct · 答对", preferences.language), () => push({ kind: "correct" }));
+          correct.dataset.actingDeadline = round.deadline;
+          privateGame.append(correct, pass);
+        }
+      } else if (round.style === "open") {
+        waiting("Shout out your guess! The first team to get it scores. · 大声抢答，先猜中的队伍得分！");
       } else if (card.role === "Guesser" && !locked) {
         addText("Your guess · 你的答案", "guess", 80);
         privateGame.querySelector("form button").dataset.actingDeadline = round.deadline;
@@ -334,6 +348,27 @@ export function createPlayerGames(reportError) {
         privateGame.append(button(bilingual("Passed it on · 已传给下一位", preferences.language), () => push({ kind: "pass" })));
       }
     }
+  }
+
+  // Table games where players score by logging what they said out loud: it joins "Already said" and their team gets a point.
+  function appendAnswerLog(session, round) {
+    const lang = preferences.language;
+    const entry = input("", 60);
+    const key = (text) => text.toLocaleLowerCase().normalize("NFKC").replace(/[\s\p{P}\p{S}]+/gu, "");
+    const team = session.scoreboard.teams?.[round.players[session.uid]?.teamId]?.name;
+    privateGame.append(node("h2", label("Said something good?", "说出好答案了吗？"), "game-result"),
+      node("p", label(`Type what you said out loud. It goes on the TV and scores a point${team ? ` for ${team}` : ""}.`,
+        `输入你刚才说出的答案。它会显示在大屏上，并为${team ?? "你的队伍"}加一分。`), "muted"),
+      form(label("Add my answer", "提交答案"), () => {
+        const text = entry.value.trim();
+        if (!text) return;
+        if ((round.usedKeys ?? []).includes(key(text))) {
+          reportError(label("Someone already said that one.", "这个答案已经有人说过了。"));
+          return;
+        }
+        send(session, round, { kind: "answer", text });
+      }, field(label("What you said", "你说的答案"), entry)));
+    if (round.used?.length) privateGame.append(node("p", label("Already said", "已说过"), "muted"), node("p", round.used.slice(-8).join(" · "), "used-recent"));
   }
 
   // An imposter says they finished this game's secret task. The host page counts it when the game closes.
@@ -378,18 +413,28 @@ export function createPlayerGames(reportError) {
     if (privateMystery.hidden) return;
     const lang = preferences.language;
     const role = roleText(card.role, lang);
-    privateMystery.append(node("h2", label(`Mystery role · ${role}`, `推理身份 · ${role}`)));
+    // The role stays hidden until tapped, so nobody reads it over a shoulder. It closes again when a new game starts.
+    const reveal = node("details", undefined, "role-reveal");
+    const roundId = session.scoreboard.round?.id ?? "between";
+    reveal.open = session.roleOpen === `${mystery.id}:${roundId}`;
+    const summary = node("summary");
+    const caption = () => { summary.textContent = reveal.open ? label("Hide my role", "隐藏身份") : label("Tap to see your mystery role", "点此查看你的推理身份"); };
+    reveal.addEventListener("toggle", () => { session.roleOpen = reveal.open ? `${mystery.id}:${roundId}` : null; caption(); });
+    caption();
+    reveal.append(summary);
+    reveal.append(node("h2", label(`Mystery role · ${role}`, `推理身份 · ${role}`)));
     if (card.mission?.roundId === session.scoreboard.round?.id && card.mission) {
-      privateMystery.append(node("p", label("Your secret task", "你的秘密任务"), "muted"), node("p", localText(card.mission.text, lang), "private-prompt"));
-      if (session.taskReport === card.mission.roundId) privateMystery.append(node("p", label("Reported done ✓", "已报告完成 ✓"), "your-turn"));
-      else privateMystery.append(button(label("Done — I did my task", "完成了秘密任务"), () => reportTask(session, session.scoreboard.round)));
+      reveal.append(node("p", label("Your secret task", "你的秘密任务"), "muted"), node("p", localText(card.mission.text, lang), "private-prompt"));
+      if (session.taskReport === card.mission.roundId) reveal.append(node("p", label("Reported done ✓", "已报告完成 ✓"), "your-turn"));
+      else reveal.append(button(label("Done — I did my task", "完成了秘密任务"), () => reportTask(session, session.scoreboard.round)));
     }
+    privateMystery.append(reveal);
     if (card.notes) {
       const details = node("details", undefined, "mystery-report");
       details.open = true;
       details.append(node("summary", label("Private detective notes", "侦探线索")));
       addItems(details, Object.values(card.notes).sort((a, b) => a.number - b.number).map(({ number: order, types }) => `${label(`Game ${order}`, `第 ${order} 局`)} · ${types.map((type) => roleText(type, lang)).join(", ")}`));
-      privateMystery.append(details);
+      reveal.append(details);
     }
     if (mystery.stage !== "voting") return;
     if (session.ballot?.id === mystery.id || session.sendingBallot) {

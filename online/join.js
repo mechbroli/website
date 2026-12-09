@@ -175,7 +175,8 @@ function renderRole(session) {
   const gameCard = session.gameCard?.id === round?.id ? session.gameCard : null;
   const mysteryCard = session.mysteryCard?.id === session.scoreboard.mystery?.id
     && session.scoreboard.mystery?.stage !== "revealed" ? session.mysteryCard : null;
-  const roles = [mysteryCard?.role, gameCard?.role].filter(Boolean).map((item) => roleText(item, preferences.language));
+  // The mystery role is left out here: it only shows when the player taps to reveal it on the Play tab.
+  const roles = [gameCard?.role].filter(Boolean).map((item) => roleText(item, preferences.language));
   byId("player-role").textContent = roles.join(" · ") || (card ? role : label("Waiting for a game", "等待开局"));
   byId("private-card").hidden = !card;
   byId("private-role").textContent = card ? role : "";
