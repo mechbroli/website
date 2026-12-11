@@ -1,4 +1,4 @@
-import { turnInfo, whispersModes } from "./online-games.js";
+import { openInfo, turnInfo, whispersModes } from "./online-games.js";
 import { node, playerBubble } from "./profile.js";
 
 // Player bubbles (emoji or photo) for whoever is drawing: phones, host and TV each pass the profiles they can read.
@@ -192,7 +192,7 @@ export function renderPublicGame(target, scoreboard, board = true, lang) {
   }
   if (round.game === "codenames") {
     if (round.stage !== "complete") {
-      const next = round.stage === "clue" ? t("waiting for a clue", "等待提示") : t("choosing words", "正在猜词");
+      const next = round.stage === "clue" ? t("clue-giver, give your clue (out loud or typed)", "提示者请给出提示（口头或输入）") : t("choosing words", "正在猜词");
       target.append(node("p", `${teamName(scoreboard, round.teams[round.turn])} · ${next}`));
     }
     target.append(node("p", t(`Words left · Red ${round.left.red} · Blue ${round.left.blue}`, `剩余词语 · 红队 ${round.left.red} · 蓝队 ${round.left.blue}`)));
@@ -251,8 +251,11 @@ export function turnHeadline(round, scoreboard, t) {
   const info = turnInfo(round);
   if (round.stage === "complete") return t("Game over", "游戏结束");
   if (round.style === "open") {
-    const cards = round.limit?.cards ? t(` · card ${Math.min(round.cardNumber ?? 1, round.limit.cards)} of ${round.limit.cards}`, ` · 第 ${Math.min(round.cardNumber ?? 1, round.limit.cards)}/${round.limit.cards} 题`) : "";
-    return t(`Whoever calls out first${cards}`, `抢答${cards}`);
+    const open = openInfo(round);
+    const who = roundName(round, open.uid);
+    const team = teamName(scoreboard, round.players?.[open.uid]?.teamId);
+    return t(`${who} (${team}) · prompt ${open.prompt} of ${open.perActor} · round ${open.round} of ${open.rounds}`,
+      `${who}（${team}）· 第 ${open.prompt}/${open.perActor} 题 · 第 ${open.round}/${open.rounds} 轮`);
   }
   if (round.stage === "turnOver") return t(`Up next: ${teamName(scoreboard, info.team)} · round ${info.number} of ${info.rounds}`, `下一队：${teamName(scoreboard, info.team)} · 第 ${info.number}/${info.rounds} 轮`);
   return t(`${teamName(scoreboard, info.team)}’s turn · round ${info.number} of ${info.rounds}`, `${teamName(scoreboard, info.team)} 上场 · 第 ${info.number}/${info.rounds} 轮`);
@@ -280,6 +283,10 @@ function teamTurnView(target, round, scoreboard, t) {
     }
     if (round.game !== "whispers") target.append(node("p", t(`${round.passed ?? 0}/${passText(round)} passes used`, `已跳过 ${round.passed ?? 0}/${passText(round)} 次`), "muted"));
   }
+  if (round.buzz && live) {
+    const who = roundName(round, round.buzz.uid);
+    target.append(node("p", t(`🔔 ${who} (${teamName(scoreboard, round.buzz.team)}) buzzed first!`, `🔔 ${who}（${teamName(scoreboard, round.buzz.team)}）抢答成功！`), "buzz-banner"));
+  } else if (round.style === "open" && live) target.append(node("p", t("Buzz in with 抢答 on your phone, or shout it out!", "在手机上点“抢答”，或者直接大声说出答案！"), "muted"));
   if (round.lastGuess) target.append(node("p", round.game === "whispers" ? t(`Final answer · ${round.lastGuess}`, `最终答案 · ${round.lastGuess}`) : t(`Last guess · ${round.lastGuess}`, `最新猜测 · ${round.lastGuess}`)));
   if (round.answer) target.append(node("p", t(`Original · ${round.answer.join(" / ")}`, `原题 · ${round.answer.join(" / ")}`), "game-result"));
   if (round.recital && !round.recital.fixed) target.append(node("p", t(`${round.recital.matched} of ${round.recital.total} words kept`, `保留了 ${round.recital.matched}/${round.recital.total} 个词`)));

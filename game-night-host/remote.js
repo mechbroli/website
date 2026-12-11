@@ -1,10 +1,10 @@
 // The co-host remote: big buttons for whatever game is being played, for a phone in the host's hand.
 // It changes the same room as the main host page, so both stay in step. Setting games up stays on the main host page.
 import { changeRoom, orderedTeams, recordPoints, watchRoom } from "./room.js";
-import { canPass, canProcess, closeGame, controlGame, currentActions, fightSide, finishMatch, matchScores, processActions,
+import { canPass, canProcess, closeGame, controlGame, currentActions, dueAction, fightSide, finishMatch, matchScores, processActions,
   topTeams, turnInfo } from "../games/online-games.js";
 import { gameName } from "../games/catalog.js";
-import { button } from "../games/game-view.js";
+import { button, wordGrid } from "../games/game-view.js";
 import { node } from "../games/profile.js";
 
 export function createRemote(container, code, { onEnded } = {}) {
@@ -142,6 +142,11 @@ export function createRemote(container, code, { onEnded } = {}) {
       }
       const point = round.game === "charades" ? "markCharade" : "translationPoint";
       if (round.game !== "whispers") {
+        if (round.buzz) {
+          say(`🔔 ${nameOf(round.buzz.uid)} (${teamName(round.buzz.team)}) buzzed first`, "remote-note game-result");
+          big(`Right · ${teamName(round.buzz.team)} +1 · 答对`, "buzzCorrect");
+          small("Wrong · let others buzz · 答错", "buzzWrong");
+        }
         if (round.style === "open") Object.keys(round.scores).forEach((team) => big(`${teamName(team)} got it · 答对`, point, team));
         else big(`Correct · ${teamName(round.team)} +1`, point, round.game === "charades" ? "correct" : round.team);
         small(`Pass · 跳过`, round.game === "charades" ? "markCharade" : "translationPass", round.game === "charades" ? "pass" : undefined, !canPass(round));
@@ -233,7 +238,12 @@ export function createRemote(container, code, { onEnded } = {}) {
       return out;
     }
 
-    if (round.game === "codenames" && round.stage !== "complete") { small("End this team’s turn · 结束回合", "skipCode"); return out; }
+    if (round.game === "codenames" && round.stage !== "complete") {
+      say(`${teamName(round.teams[round.turn])}’s turn${round.clue ? ` · ${round.clue.text} ${round.clue.count}` : ""} · tap a word they pick · 代为点词`);
+      out.push(wordGrid(round, null, (index) => update("codeWord", index), "en"));
+      small("End this team’s turn · 结束回合", "skipCode");
+      return out;
+    }
     if (round.game === "imposter") {
       if (round.stage === "clues") big("Open the suspect vote · 开始投票", "openVote");
       if (round.stage === "voting") big("Close vote and reveal · 公布结果", "revealImposter");
@@ -243,5 +253,16 @@ export function createRemote(container, code, { onEnded } = {}) {
     return out;
   }
 
-  return { stop() { stop?.(); } };
+  // Clocks that run out are handled by whichever host device notices first.
+  let handled;
+  const clock = setInterval(() => {
+    const round = room?.scoreboard.round;
+    const now = Date.now();
+    const due = dueAction(round, now);
+    if (!due || handled === due[1]) return;
+    handled = due[1];
+    changeRoom(code, (current) => controlGame(current, round.id, due[0], due[2], now)).catch(() => {});
+  }, 400);
+
+  return { stop() { stop?.(); clearInterval(clock); } };
 }

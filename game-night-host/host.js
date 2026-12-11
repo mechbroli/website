@@ -2,7 +2,7 @@ import {
   changeRoom, connect, createRoom, endRoom, guestName, transferPlayer, latestEntries, orderedTeams, recordPoints,
   roomCodePattern, undoPoints, watchConnection, watchGuests, watchRoom, watchRoomDetail
 } from "./room.js";
-import { canProcess, controlGame, currentActions, processActions } from "../games/online-games.js";
+import { canProcess, dueAction, controlGame, currentActions, processActions } from "../games/online-games.js";
 import { playerBubble } from "../games/profile.js";
 import { renderPublicGame, renderPublicMystery, setProfiles, showTimer } from "../games/game-view.js";
 import { createGameControls } from "./host-games.js";
@@ -877,10 +877,11 @@ setInterval(() => {
   showTimer();
   const round = room?.scoreboard.round;
   const now = Date.now();
-  if (view === "host" && online && !busy && ((round?.game === "charades" && round.stage === "acting") ||
-    (round?.game === "translation" && round.stage === "playing" && round.deadline)) && now > round.deadline && timedOutRound !== round.id) {
-    timedOutRound = round.id;
-    commit((current) => controlGame(current, round.id, round.game === "translation" ? "finishTranslation" : "finishCharades", undefined, now));
+  // When a clock runs out (a turn, a game limit or an answer timer), the host page acts on it once.
+  const due = view === "host" && online && !busy ? dueAction(round, now) : null;
+  if (due && timedOutRound !== due[1]) {
+    timedOutRound = due[1];
+    changeRoom(roomCode, (current) => controlGame(current, round.id, due[0], due[2], now)).catch(() => {});
   }
 }, 250);
 

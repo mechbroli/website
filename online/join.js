@@ -232,8 +232,10 @@ function renderRequest(session) {
   const nominee = byId("nominate-leader");
   // Only ask for a nomination when the host has Codenames or a word game (for face-offs) lined up next.
   const next = session.scoreboard.next;
-  const nominating = Boolean(team) && (next === "codenames" || battleGames.has(next)) && !session.scoreboard.round;
+  const nominating = Boolean(team) && (["codenames", "charades", "translation"].includes(next) || battleGames.has(next)) && !session.scoreboard.round;
   byId("nominate-text").textContent = next === "codenames" ? label("Nominate your Codenames clue-giver", "提名代号游戏提示者")
+    : next === "charades" ? label("Nominate your team’s actor for Charades", "提名本队的你比我猜表演者")
+    : next === "translation" ? label("Nominate your team’s clue-giver for Lost in Translation", "提名本队的出题者")
     : label(`Nominate a teammate for ${gameName(next, preferences.language)} face-offs`, `提名队友参加${gameName(next, preferences.language)}单挑`);
   byId("nominate-label").hidden = !nominating;
   byId("nominate-help").hidden = !nominating;

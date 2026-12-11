@@ -68,7 +68,7 @@ Deploy the optional job only if the Firebase project supports scheduled Cloud Fu
 - **Pick your name:** in a room made from a group, joining phones tap their real name and then choose a display name. A name that's already joined shows as taken. If someone joins as a taken name from a new phone, the host page shows **Move to new phone**, which moves their team, bubble and secret role across (between games).
 - **Display names:** players change their display name any time under **Profile → Edit your name and bubble**. The host page and the mystery vote also show the real name, e.g. "The Plum (Brandon)".
 - **Mystery Night setup:** 3 players can start, 1 imposter is allowed, and the detective is optional. **Roles** can be random and hidden from the host too (the default), random and shown to the host, or chosen by the host.
-- **Clues from the clue sheet:** with a group's clue sheet, the clues after each game are picked automatically about whoever the imposters are, from vague to sharp. Choose 0–3 clues per game. Each secret task an imposter finishes destroys their next clue. **Give a clue now** releases the next clue from the sheet or posts one you write on the spot.
+- **Clues from the clue sheet:** with a group's clue sheet, the clues after each game are picked automatically about whoever the imposters are, from vague to sharp. Choose 0–3 clues per game. Each secret task an imposter finishes destroys one of that game's clues. **Give a clue now** releases the next clue from the sheet or posts one you write on the spot.
 - **Without a clue sheet:** write up to three clues under each game in the lineup, or none. No game waits for clues any more.
 - **Secret tasks:** imposters tap **Done** on their phone. With hidden roles, the host page only shows how many tasks were reported done.
 - **Firebase rules:** republish `game-night-online.rules.json` for this release.
@@ -97,3 +97,25 @@ Numbers are stages: 1 vague, 2 decoy, 3 poem or tie-breaker, 4 sharp. Lines unde
 - **Form a Sentence and the other word games:** players type what they said on their phone. It joins **Already said** on the TV with their name and scores a point for their team. Repeats score nothing. **Undo last answer** removes a bad one. The setting is on by default for word games and can be switched on for any table game.
 - **Telephone recital scores itself:** when the last player types their retelling, it scores one point per word of the original they kept (each Chinese character counts as a word; a repeated word only counts as often as it's in the original). **Fix the score** on the host page corrects it.
 - **Mystery roles stay hidden on phones:** the Play tab shows **Tap to see your mystery role**; the role, secret task and Done button are inside. Secret tasks no longer pop up full screen.
+- **Word games have a "How to play" setting** (Form a Sentence, Chengyu / Saying Battle, Idiom Relay, Running Out of Words, Syllalocked In, Section, Finish the Lyrics):
+  - **Call out:** anyone answers; each new answer typed on a phone scores for that player's team.
+  - **Team battle:** teams answer in turn until one repeats an answer or runs out; the last team standing wins the battle (+1). Saying Battle, Idiom Relay and Running Out of Words start this way.
+  - **Face-off:** one player per team answers in turn. Choose who faces off by taking turns, team nominations (phones can nominate when the game is next) or at random, and change it before each face-off. Syllalocked In starts this way.
+  - Optional time to answer (10–45 s). The player on turn types their answer on their phone, or you tap **Good answer, next turn** / **Out**. Every table game also has **+1 / −1** buttons per team.
+
+## What's new: co-hosts
+
+- **Make a player a co-host:** on the host page, tap **Co-host** next to a joined player. Their phone gets a **Host** tab with a remote for the game being played: Correct, Pass, End turn, Start the next team's turn, Good answer / Out, +1 / −1, Reveal, Finish game and award the night point, and night points. Tap **Co-host ✓** to take it away.
+- **Co-host link:** under **Co-hosts**, **Make a co-host link** gives a one-time link (valid 30 minutes) for a device that isn't playing, like a helper's phone or a tablet. It opens `game-night-host/remote.html`.
+- The remote and the host page change the same room, so the laptop, TV and phones stay in step. Game setup, the mystery lineup, clue sheets, co-hosts and ending the room stay on the main host page.
+- Co-hosts can technically read the room's hidden data (such as mystery roles) with browser developer tools, although the remote never shows it.
+- **Firebase rules:** republish `game-night-online.rules.json` for this release.
+
+## What's new: buzzers, fixed actors, pinyin and fixes from the test night
+
+- **Answer timers work:** in word battles and face-offs, running out of time puts the team or player out automatically. Charades and Lost in Translation turns also end by themselves when their clock runs out, every turn.
+- **Whoever calls out first (Charades, Lost in Translation):** each team has one actor or clue-giver for the whole game, chosen from team nominations (phones can nominate when the game is next), at random, or by you. They take turns giving a set number of prompts each (3 by default) for a set number of rounds.
+- **抢答 buzzer:** in those games every other phone gets a big 抢答 button. Firebase timestamps each tap, so the first to arrive wins. The TV shows who buzzed; tap **Right** (+1 to their team) or **Wrong** (they sit out that prompt and the buzzers reopen). Shouting and tapping **Red got it** still works.
+- **Pinyin:** Chinese prompts on phones show pinyin underneath. Players can turn it off in Profile → Appearance.
+- **Codenames:** the spymaster can type the clue or just say it. Guessers on the team whose turn it is can tap straight away, and the host page and co-host remote can tap words for players without phones.
+- **Mystery evidence:** each finished secret task now removes one of that game's clues (before, it removed a future clue and that game's clue still came through).

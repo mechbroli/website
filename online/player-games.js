@@ -2,11 +2,12 @@ import { addItems, button, field, form, input, number, renderPublicGame, setProf
   renderPublicMystery, select, wordGrid } from "../games/game-view.js";
 import { node, playerBubble } from "../games/profile.js";
 import { localText } from "../games/catalog.js";
-import { canPass } from "../games/online-games.js";
+import { canPass, openClueGiver } from "../games/online-games.js";
 import { createSecretCard } from "./secret-card.js";
 import { bilingual, preferences, roleText } from "./preferences.js";
 import { label } from "./experience.js";
-import { savePlayerData } from "../game-night-host/room.js";
+import { savePlayerData, serverNow } from "../game-night-host/room.js";
+import { addPinyin } from "./pinyin.js";
 import { ballotSize } from "../games/mystery.js";
 
 const byId = (id) => document.getElementById(id);
@@ -45,11 +46,11 @@ export function createPlayerGames(reportError) {
       setProfiles(session.profiles);
       renderPublicMystery(publicMystery, mystery, language);
     }
-    const roundKey = JSON.stringify([round ?? null, session.gameCard, session.action, session.sending, language, faces]);
+    const roundKey = JSON.stringify([round ?? null, session.gameCard, session.action, session.sending, language, faces, preferences.pinyin]);
     if (roundKey !== gameDisplay) {
       gameDisplay = roundKey;
       const ownAction = session.action?.id === round?.id && session.action?.tick === round?.tick;
-      const guessing = round?.game === "codenames" && round.stage === "guessing" &&
+      const guessing = round?.game === "codenames" && ["clue", "guessing"].includes(round.stage) &&
         round.players[session.uid]?.teamId === round.teams[round.turn] && session.uid !== round.leaders[round.turn] &&
         !ownAction && !session.sending;
       const privateBoard = round?.game === "codenames" && round.stage !== "complete" &&
@@ -98,9 +99,16 @@ export function createPlayerGames(reportError) {
     });
     privateGame.replaceChildren();
     const logging = round?.kind === "table" && (round.logAnswers || round.fight) && round.stage !== "complete" && round.players?.[uid] && !round.intro;
-    privateGame.hidden = !round?.stage || (!card && !logging);
-    if (!round?.stage || (!card && !logging)) return;
+    const buzzing = round?.style === "open" && ["charades", "translation"].includes(round.game) && ["acting", "playing"].includes(round.stage)
+      && round.players?.[uid] && uid !== openClueGiver(round) && !round.intro;
+    privateGame.hidden = !round?.stage || (!card && !logging && !buzzing);
+    if (!round?.stage || (!card && !logging && !buzzing)) { document.body.classList.remove("has-buzzer"); return; }
     const lang = preferences.language;
+    document.body.classList.toggle("has-buzzer", Boolean(buzzing));
+    if (buzzing) {
+      appendBuzzer(session, round);
+      return;
+    }
     if (!card) {
       appendAnswerLog(session, round);
       return;
@@ -113,7 +121,11 @@ export function createPlayerGames(reportError) {
     }
     if (round.stage === "complete") return;
     if (card.prompt) {
-      card.prompt.forEach((text) => privateGame.append(node("p", text, "private-prompt")));
+      card.prompt.forEach((text) => {
+        const prompt = node("p", text, "private-prompt");
+        privateGame.append(prompt);
+        addPinyin(prompt, text);
+      });
     }
     if (card.localizedPrompt) privateGame.append(node("p", localText(card.localizedPrompt, lang), "private-prompt"));
     if (logging) appendAnswerLog(session, round);
@@ -286,12 +298,16 @@ export function createPlayerGames(reportError) {
         const count = number(1, 1, round.left[round.turn]);
         privateGame.append(form(bilingual("Give clue · 提交提示", preferences.language), () => push({ kind: "clue", text: text.value.trim(), count: count.valueAsNumber }),
           field(bilingual("One word · 一个词", preferences.language), text), field(bilingual("Number · 数字", preferences.language), count)));
-      } else if (team && !leader && round.stage === "guessing" && !locked) {
-        waiting(`Tap a word · ${round.guesses} guesses available`);
+      } else if (team && !leader && ["clue", "guessing"].includes(round.stage) && !locked) {
+        if (round.stage === "clue") waiting("Listen for your clue-giver’s clue (said out loud or typed), then tap a word. · 听完提示后点一个词。");
+        else waiting(round.guesses ? `Tap a word · ${round.guesses} guesses left · 还可猜 ${round.guesses} 次` : "Tap a word. Keep going until you miss or pass. · 点一个词，猜错或结束为止。");
         privateGame.append(wordGrid(round, null, (index) => push({ kind: "word", index }), lang),
           button(bilingual("Pass · 结束猜词", preferences.language), () => push({ kind: "pass" })));
+      } else if (leader && round.stage === "clue") {
+        waiting("Clue sent · 提示已提交");
       } else {
-        waiting(locked ? "Move sent · 行动已提交" : "Wait for your turn. · 等待你的回合。");
+        const turnTeam = session.scoreboard.teams?.[round.teams[round.turn]]?.name ?? "";
+        waiting(locked ? "Move sent · 行动已提交" : `${turnTeam}’s turn. Wait for yours. · 等待你的回合。`);
       }
     }
     if (round.game === "crops" && round.stage === "choosing") {
@@ -330,8 +346,6 @@ export function createPlayerGames(reportError) {
           correct.dataset.actingDeadline = round.deadline;
           privateGame.append(correct, pass);
         }
-      } else if (round.style === "open") {
-        waiting("Shout out your guess! The first team to get it scores. · 大声抢答，先猜中的队伍得分！");
       } else if (card.role === "Guesser" && !locked) {
         addText("Your guess · 你的答案", "guess", 80);
         privateGame.querySelector("form button").dataset.actingDeadline = round.deadline;
@@ -375,6 +389,29 @@ export function createPlayerGames(reportError) {
     if (round.used?.length) privateGame.append(node("p", label("Already said", "已说过"), "muted"), node("p", round.used.slice(-8).join(" · "), "used-recent"));
   }
 
+  // The 抢答 buzzer for whoever-calls-first games. Firebase stamps the tap, so the first tap to arrive wins.
+  function appendBuzzer(session, round) {
+    const uid = session.uid;
+    const name = (who) => round.players[who]?.name ?? "Player";
+    const team = (id) => session.scoreboard.teams?.[id]?.name ?? "";
+    privateGame.append(node("p", round.game === "charades" ? label(`${name(round.actor)} is acting`, `${name(round.actor)} 正在表演`)
+      : label(`${name(round.lead)} is giving clues`, `${name(round.lead)} 正在出提示`), "muted"));
+    if (round.buzz) {
+      privateGame.append(node("h2", round.buzz.uid === uid ? label("You buzzed first! Say your answer.", "你抢到了！说出答案。")
+        : label(`${name(round.buzz.uid)} (${team(round.buzz.team)}) buzzed first`, `${name(round.buzz.uid)}（${team(round.buzz.team)}）抢到了`),
+      round.buzz.uid === uid ? "your-turn" : "game-result"));
+      return;
+    }
+    if (round.lockedOut?.[uid]) {
+      privateGame.append(node("p", label("Not quite. Sit this one out; you can buzz again on the next prompt.", "答错了，这题先休息，下一题可以再抢。"), "muted"));
+      return;
+    }
+    const pending = session.action?.kind === "buzz" && session.action.id === round.id && session.action.tick === round.tick;
+    const buzz = button(pending ? label("Buzzed…", "已抢答…") : "抢答", () => send(session, round, { kind: "buzz", at: serverNow() }), pending);
+    buzz.className = "buzzer";
+    privateGame.append(buzz, node("p", label("Know it? Tap to buzz in, then say your answer out loud.", "知道答案？先抢答，再大声说出来。"), "muted"));
+  }
+
   // Team battle or face-off: whoever is on turn types their answer; a repeat knocks them out.
   function appendFight(session, round) {
     const fight = round.fight;
@@ -390,6 +427,7 @@ export function createPlayerGames(reportError) {
     const side = fight.sides[fight.turn];
     const mine = side.uid ? side.uid === session.uid : round.players[session.uid]?.teamId === side.team;
     if (fight.repeat) privateGame.append(node("p", label(`“${fight.repeat}” was already said: out!`, `“${fight.repeat}” 已经说过了，出局！`), "muted"));
+    if (fight.timeUp) privateGame.append(node("p", label("Time ran out: out!", "时间到，出局！"), "muted"));
     if (!mine) {
       privateGame.append(node("h2", label(`${sideName(side)}’s turn`, `轮到 ${sideName(side)}`), "game-result"));
       return;

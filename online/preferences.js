@@ -15,7 +15,7 @@ export const palettes = {
 
 const key = "game-night:appearance";
 const hex = /^#[0-9a-f]{6}$/i;
-const defaults = { language: "en", palette: "redgold", custom: palettes.redgold.slice(2) };
+const defaults = { language: "en", palette: "redgold", custom: palettes.redgold.slice(2), pinyin: true };
 const forgeFinishes = ["brass", "gunmetal", "bronze", "chrome", "white"];
 
 export function savedValue(storageKey) {
@@ -34,7 +34,8 @@ function loadPreferences() {
     return {
       language: saved.language === "zh" ? "zh" : "en",
       palette: saved.palette === "custom" || Object.hasOwn(palettes, saved.palette) ? saved.palette : "redgold",
-      custom: custom ? saved.custom : [...defaults.custom]
+      custom: custom ? saved.custom : [...defaults.custom],
+      pinyin: saved.pinyin !== false
     };
   } catch { return { ...defaults }; }
 }
@@ -148,6 +149,14 @@ export function appearanceControls(onChange) {
       };
       const choices = node("div", undefined, "appearance-choices");
       choices.append(pair(label("Language", "语言"), language));
+      const pinyin = node("input");
+      pinyin.type = "checkbox";
+      pinyin.checked = preferences.pinyin !== false;
+      pinyin.addEventListener("change", () => {
+        preferences.pinyin = pinyin.checked;
+        save();
+      });
+      choices.append(pair(label("Show pinyin under Chinese prompts", "中文题目下显示拼音"), pinyin));
       const colourFields = node("div", undefined, "custom-colours");
       colourFields.hidden = preferences.palette !== "custom";
       [[label("Background", "背景"), 0], [label("Cards", "卡片"), 1], [label("Accent", "强调色"), 2]].forEach(([title, index]) => {

@@ -198,6 +198,7 @@ function tableView(main, round, teams) {
       section.append(turn);
     }
     if (fight.repeat) section.append(node("p", `“${fight.repeat}” was already said · 重复了`, "tv-sub"));
+    if (fight.timeUp) section.append(node("p", "Time’s up! · 时间到！", "tv-sub"));
   }
   if (round.used?.length && round.fight?.winner === undefined) {
     const used = node("ul", undefined, round.logAnswers ? "tv-used tv-scored" : "tv-used");

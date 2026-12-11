@@ -229,7 +229,6 @@ export function reportedTasks(room, id) {
 }
 
 // After a game: each successful secret task destroys a clue, then the rest are recovered.
-// With a clue sheet, a success burns the next clue about that imposter.
 export function resolveMissions(room, id, successful, game, gameId) {
   const secret = room.mysterySecret;
   const pending = secret?.pending;
@@ -240,9 +239,10 @@ export function resolveMissions(room, id, successful, game, gameId) {
   let clues;
   let destroyed;
   if (mystery.clues === "sheet") {
-    const bank = room.mysteryBank?.clues ?? {};
-    destroyed = winners.filter((uid) => takeClue(secret, uid, bank)).length;
-    clues = releaseFromSheet(room, mystery.perGame ?? 1);
+    // Draw this game's clues, then each finished secret task destroys one of them for good.
+    const drawn = releaseFromSheet(room, mystery.perGame ?? 1);
+    destroyed = Math.min(types.length, drawn.length);
+    clues = drawn.slice(0, drawn.length - destroyed);
   } else {
     const written = pending.written ?? [];
     destroyed = Math.min(types.length, written.length);

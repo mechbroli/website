@@ -146,15 +146,21 @@ function setupStyle(room, round, options, now) {
   round.passLimit = passLimit(options);
   round.turnLength = [30, 45, 60, 90, 120].includes(options.seconds) ? options.seconds * 1000 : 60000;
   if (round.style === "open") {
-    const everyone = Object.keys(round.players);
-    if (everyone.length < 2) return "Wait for at least two players.";
-    round.rotation = everyone;
-    round.spot = 0;
+    // One actor (or clue-giver) per team for the whole game. They take turns giving a few prompts each,
+    // and whoever calls out (or buzzes) first scores for their own team.
+    if (Object.keys(round.players).length < 2) return "Wait for at least two players.";
+    const teams = gameTeams(room).map(([id]) => id);
+    round.rotation = teams.map((team) => {
+      const pick = options.actors?.[team];
+      return pick && round.players[pick]?.teamId === team ? pick : memberIds(round, team)[0];
+    }).filter(Boolean);
+    if (!round.rotation.length) return "Choose who gives the clues.";
+    round.perActor = Number.isInteger(options.perActor) && options.perActor >= 1 && options.perActor <= 10 ? options.perActor : 3;
+    round.openRounds = Number.isInteger(options.rounds) && options.rounds >= 1 && options.rounds <= 5 ? options.rounds : 2;
+    round.openTurn = 0;
+    round.actorCards = 0;
     round.cardNumber = 0;
-    round.limit = Number.isInteger(options.cards) && options.cards > 0 ? { cards: Math.min(options.cards, 50) }
-      : { ms: ([3, 5, 10].includes(options.minutes) ? options.minutes : 5) * 60000 };
-    if (round.limit.ms) round.deadline = now + round.limit.ms;
-    for (const team of gameTeams(room).map(([id]) => id)) round.scores[team] = 0;
+    for (const team of teams) round.scores[team] = 0;
     return;
   }
   const order = turnTeams(room, round);
@@ -250,14 +256,34 @@ function score(round, team, amount = 1) {
   round.scores[team] = (round.scores[team] ?? 0) + amount;
 }
 
-// Whoever-calls-first: the next player in the room takes over after each card that's guessed.
-function nextOpenClueGiver(round) {
-  round.spot = (round.spot + 1) % round.rotation.length;
-  round.passed = 0;
+// Whoever-calls-first: the clue-giver on now (one per team, taking turns).
+export function openClueGiver(round) {
+  return round.rotation?.[(round.openTurn ?? 0) % round.rotation.length];
 }
 
-function openCardsDone(round) {
-  return round.limit?.cards && round.cardNumber >= round.limit.cards;
+export function openInfo(round) {
+  if (round?.style !== "open" || !round.rotation) return null;
+  return { uid: openClueGiver(round), prompt: Math.min((round.actorCards ?? 0) + 1, round.perActor), perActor: round.perActor,
+    round: Math.floor((round.openTurn ?? 0) / round.rotation.length) + 1, rounds: round.openRounds };
+}
+
+// A prompt is used up (guessed or passed): after a few, the next team's clue-giver takes over. Returns true when the game is over.
+function openAdvance(room, round) {
+  delete round.buzz;
+  delete round.lockedOut;
+  round.actorCards = (round.actorCards ?? 0) + 1;
+  if (round.actorCards < round.perActor) return false;
+  round.actorCards = 0;
+  round.passed = 0;
+  round.openTurn += 1;
+  if (round.openTurn >= round.rotation.length * round.openRounds) {
+    completeRound(round);
+    room.gameCards = {};
+    return true;
+  }
+  if (round.game === "charades") round.actor = openClueGiver(round);
+  else round.lead = openClueGiver(round);
+  return false;
 }
 
 function startActing(room, round, secret, options, seed, now) {
@@ -275,7 +301,7 @@ function startActing(room, round, secret, options, seed, now) {
   if (round.game === "whispers") secret.language = options.language;
   room.roundSecret = secret;
   if (round.style === "open") {
-    Object.assign(round, { actor: round.rotation[0], lineup: [], step: 0, stage: "acting", passed: 0, correct: 0 });
+    Object.assign(round, { actor: openClueGiver(round), lineup: [], step: 0, stage: "acting", passed: 0, correct: 0 });
     drawActingCard(room, round, secret);
   } else beginTurn(room, round, now);
 }
@@ -341,7 +367,7 @@ function startTranslation(room, round, secret, options, seed, now) {
   secret.decks = seed;
   room.roundSecret = secret;
   if (round.style === "open") {
-    Object.assign(round, { stage: "playing", lead: round.rotation[0], passed: 0 });
+    Object.assign(round, { stage: "playing", lead: openClueGiver(round), passed: 0 });
     drawTranslation(room, round, secret);
   } else beginTurn(room, round, now);
 }
@@ -531,6 +557,19 @@ function startFight(room, round, duelists, now) {
   delete round.log;
 }
 
+// What a host device should do by itself when a clock runs out, with a key so it only happens once.
+export function dueAction(round, now) {
+  if (!round) return null;
+  const fight = round.fight;
+  if (fight?.deadline && fight.winner === undefined && now > fight.deadline) return ["fightTimeout", `${round.id}:${fight.deadline}`, fight.deadline];
+  if (round.deadline && now > round.deadline) {
+    if ((round.game === "charades" && round.stage === "acting") || (round.game === "translation" && round.stage === "playing")) {
+      return ["turnTimeout", `${round.id}:${round.deadline}`, round.deadline];
+    }
+  }
+  return null;
+}
+
 export function fightSide(round) {
   const fight = round.fight;
   return fight && fight.winner === undefined ? fight.sides[fight.turn] : null;
@@ -668,8 +707,15 @@ export function currentActions(room) {
   return Object.entries(room.inbox ?? {}).filter(([, action]) => action.id === round.id && action.tick === round.tick);
 }
 
+// The 抢答 buzzer: in whoever-calls-first games, anyone but the clue-giver can buzz in while nobody holds the buzz.
+function canBuzz(round, uid) {
+  return round.style === "open" && ["charades", "translation"].includes(round.game) && ["acting", "playing"].includes(round.stage)
+    && uid !== openClueGiver(round) && !round.buzz && !round.lockedOut?.[uid];
+}
+
 export function canProcess(round, uid, action, now) {
   if (!round?.players?.[uid] || round.stage === "complete") return false;
+  if (action.kind === "buzz") return canBuzz(round, uid);
   if (round.kind === "party") return canProcessParty(round, uid, action);
   if (round.kind === "answers") {
     return round.stage === "answering" && action.kind === "answer" && Boolean(action.text?.trim()) && !round.answered?.[uid];
@@ -687,10 +733,11 @@ export function canProcess(round, uid, action, now) {
       || (round.stage === "voting" && action.kind === "suspect" && action.target !== uid && Object.hasOwn(round.players, action.target));
   }
   if (round.game === "codenames") {
-    if (round.stage === "clue") {
-      return uid === round.leaders[round.turn] && action.kind === "clue" && /^[^\s]+$/u.test(action.text ?? "")
+    if (round.stage === "clue" && uid === round.leaders[round.turn]) {
+      return action.kind === "clue" && /^[^\s]+$/u.test(action.text ?? "")
         && Number.isInteger(action.count) && action.count >= 1 && action.count <= round.left[round.turn];
     }
+    // The clue can be typed or just said out loud, so guessers may tap as soon as it's their team's turn.
     return round.players[uid].teamId === round.teams[round.turn] && uid !== round.leaders[round.turn]
       && (action.kind === "pass" || (action.kind === "word" && Number.isInteger(action.index)
         && action.index >= 0 && action.index < round.words.length && !round.opened?.["c" + action.index]));
@@ -721,11 +768,16 @@ function nextCodeTurn(round) {
 }
 
 function applyCodeAction(round, secret, action) {
-  if (round.stage === "clue") {
+  if (action.kind === "clue") {
     round.clue = { text: action.text, count: action.count };
     round.guesses = action.count + 1;
     round.stage = "guessing";
     return;
+  }
+  // A guess before any typed clue: the clue was said out loud, so guessing runs until a miss or a pass.
+  if (round.stage === "clue") {
+    round.stage = "guessing";
+    delete round.guesses;
   }
   if (action.kind === "pass") {
     nextCodeTurn(round);
@@ -742,7 +794,8 @@ function applyCodeAction(round, secret, action) {
     completeRound(round, round.teams[role]);
     return;
   }
-  if (role !== round.turn || --round.guesses === 0) nextCodeTurn(round);
+  if (role !== round.turn) nextCodeTurn(round);
+  else if (round.guesses !== undefined && --round.guesses === 0) nextCodeTurn(round);
 }
 
 function applyCharadeAction(room, round, action) {
@@ -756,14 +809,12 @@ function applyCharadeAction(room, round, action) {
     score(round, round.team);
     if (round.mode === "relay") round.step = (round.step + 1) % round.lineup.length;
   } else if (action.kind === "team") {
-    // Whoever called out first: their team scores and the next player acts.
+    // Whoever called out first: their team scores.
     score(round, action.team);
-    round.cardNumber = (round.cardNumber ?? 0) + 1;
-    nextOpenClueGiver(round);
-    round.actor = round.rotation[round.spot];
-    if (openCardsDone(round)) { completeRound(round); room.gameCards = {}; return; }
+    if (openAdvance(room, round)) return;
   } else {
     round.passed += 1;
+    if (round.style === "open" && openAdvance(room, round)) return;
   }
   drawActingCard(room, round, room.roundSecret);
 }
@@ -782,9 +833,16 @@ export function processActions(room, id, now) {
     processParty(room, round, entries);
     return;
   }
+  const buzzes = entries.filter(([, action]) => action.kind === "buzz");
+  if (buzzes.length) {
+    // Firebase stamps each buzz when it arrives, so the earliest stamp wins, not the fastest phone to be read.
+    const [uid, action] = buzzes.sort(([, a], [, b]) => (a.at ?? Infinity) - (b.at ?? Infinity))[0];
+    round.buzz = { uid, team: round.players[uid].teamId, at: action.at ?? now };
+    return;
+  }
   if (round.game === "translation") {
     round.passed += 1;
-    drawTranslation(room, round, room.roundSecret);
+    if (round.style !== "open" || !openAdvance(room, round)) drawTranslation(room, round, room.roundSecret);
     round.tick += 1;
     delete room.inbox;
     return;
@@ -793,6 +851,8 @@ export function processActions(room, id, now) {
     if (round.fight) {
       // The side on turn answered from a phone: a fresh answer passes the turn on, a repeat knocks them out.
       const [uid, action] = entries[0];
+      delete round.fight.timeUp;
+      delete round.fight.repeat;
       if (addUsed(round, action.text, uid, false)) passTurn(round, now);
       else {
         round.fight.repeat = action.text.trim().slice(0, 60);
@@ -903,6 +963,24 @@ export function advanceCrops(room) {
 export function controlGame(room, id, action, value, now) {
   const round = room.scoreboard.round;
   if (round?.id !== id) return "The game has changed.";
+  if (action === "turnTimeout") {
+    // Only end a turn whose own clock has run out, so a late signal can't cut the next turn short.
+    if (!round.deadline || now <= round.deadline || value !== round.deadline) return "Not time yet.";
+    action = round.game === "translation" ? "finishTranslation" : "finishCharades";
+  }
+  if (action === "buzzCorrect" || action === "buzzWrong") {
+    if (!round.buzz) return "Nobody has buzzed.";
+    if (action === "buzzWrong") {
+      // A wrong buzz: that player sits out the rest of this prompt and the buzzers reopen.
+      round.lockedOut = { ...(round.lockedOut ?? {}), [round.buzz.uid]: true };
+      delete round.buzz;
+      round.tick += 1;
+      delete room.inbox;
+      return;
+    }
+    action = round.game === "translation" ? "translationPoint" : "markCharade";
+    value = round.buzz.team;
+  }
   if (sharedControl(room, round, action, value)) return;
   if (round.kind === "answers") {
     if (action === "revealAnswers" && round.stage === "answering") revealAnswers(room, round);
@@ -967,11 +1045,16 @@ export function controlGame(room, id, action, value, now) {
       delete fight.repeat;
       passTurn(round, now);
     } else if (action === "fightOut" && fightSide(round)) knockOut(round, now);
+    else if (action === "fightTimeout" && fightSide(round) && fight.deadline === value && now >= fight.deadline - 100) {
+      fight.timeUp = true;
+      knockOut(round, now);
+    }
     else if (action === "fightNext" && fight.winner !== undefined) {
       const error = startFight(room, round, value, now);
       if (error) return error;
     } else if (!["share", "sendTablePrompt", "tablePoint"].includes(action)) return "That move isn’t available now.";
-    if (["fightGood", "fightOut", "fightNext"].includes(action)) {
+    if (action !== "fightTimeout") delete fight.timeUp;
+    if (["fightGood", "fightOut", "fightNext", "fightTimeout"].includes(action)) {
       round.tick += 1;
       delete room.inbox;
       return;
@@ -1007,17 +1090,15 @@ export function controlGame(room, id, action, value, now) {
       if (round.style === "open") {
         if (!room.scoreboard.teams?.[value]) return "Choose a team.";
         score(round, value);
-        nextOpenClueGiver(round);
-        round.lead = round.rotation[round.spot];
+        if (!openAdvance(room, round)) drawTranslation(room, round, room.roundSecret);
       } else {
         score(round, round.team);
         round.correct = (round.correct ?? 0) + 1;
+        drawTranslation(room, round, room.roundSecret);
       }
-      if (openCardsDone(round)) { completeRound(round); room.gameCards = {}; }
-      else drawTranslation(room, round, room.roundSecret);
     } else if (action === "translationPass" && canPass(round)) {
       round.passed += 1;
-      drawTranslation(room, round, room.roundSecret);
+      if (round.style !== "open" || !openAdvance(room, round)) drawTranslation(room, round, room.roundSecret);
     } else return "That move isn’t available.";
     round.tick += 1;
     delete room.inbox;
@@ -1027,6 +1108,10 @@ export function controlGame(room, id, action, value, now) {
   if (action === "advanceCrops") return advanceCrops(room);
   if (action === "skipCode" && round.game === "codenames" && ["clue", "guessing"].includes(round.stage)) {
     nextCodeTurn(round);
+  } else if (action === "codeWord" && round.game === "codenames" && ["clue", "guessing"].includes(round.stage) &&
+    Number.isInteger(value) && value >= 0 && value < round.words.length && !round.opened?.["c" + value]) {
+    // The host or a co-host taps a word for a player without a phone.
+    applyCodeAction(round, room.roundSecret, { kind: "word", index: value });
   } else if (action === "openVote" && round.game === "imposter" && round.stage === "clues" && room.roundSecret) {
     round.stage = "voting";
   } else if (action === "revealImposter" && round.game === "imposter" && round.stage === "voting") {

@@ -3,6 +3,7 @@
 import { localText } from "../games/catalog.js";
 import { canPass } from "../games/online-games.js";
 import { node } from "../games/profile.js";
+import { addPinyin, hasChinese } from "./pinyin.js";
 import { label } from "./experience.js";
 import { preferences, roleText } from "./preferences.js";
 
@@ -119,10 +120,20 @@ export function createSecretCard(act) {
 
   function show(secret, focus) {
     role.textContent = secret.role;
-    face.replaceChildren(node("p", secret.main, "secret-main"));
+    const main = node("p", secret.main, "secret-main");
+    face.replaceChildren(main);
+    addPinyin(main, secret.main);
     if (secret.lines?.length) {
       const list = node("ul", undefined, "secret-lines");
-      secret.lines.forEach((line) => list.append(node("li", line)));
+      secret.lines.forEach((line) => {
+        const item = node("li", line);
+        list.append(item);
+        if (hasChinese(line) && !hasChinese(secret.main)) {
+          const holder = node("span");
+          item.append(holder);
+          addPinyin(holder, line);
+        }
+      });
       face.append(list);
     }
     if (secret.note) face.append(node("p", secret.note, "secret-note"));

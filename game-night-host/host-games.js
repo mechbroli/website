@@ -6,7 +6,7 @@ import { addBonusClue, beginMysteryGames, lockedGames, finishMysteryVote, openMy
   upcomingGame, updateLineup } from "../games/mystery.js";
 import { catalog, localText, gameName, interactiveGames, translationDecks } from "../games/catalog.js";
 import { shufflePlayers } from "../games/imposter.js";
-import { addItems, button, field, form, input, number, select } from "../games/game-view.js";
+import { addItems, button, field, form, input, number, select, wordGrid } from "../games/game-view.js";
 import { node } from "../games/profile.js";
 import { orderedTeams, recordPoints } from "./room.js";
 
@@ -203,9 +203,9 @@ export function createGameControls({ commit, getRoom }) {
   });
 
   // Who faces off: one player per team. "Take turns" moves to each team's next player, "Nominations" uses teammates' picks.
-  function duelPicker(onlinePlayers, activeTeams, previous, startMode = "rotate") {
+  function duelPicker(onlinePlayers, activeTeams, previous, startMode = "rotate", title = "Face-off players · 单挑人选") {
     const wrap = node("fieldset", undefined, "duel-picker");
-    wrap.append(node("legend", "Face-off players · 单挑人选"));
+    wrap.append(node("legend", title));
     const mode = select([["rotate", "Take turns · 轮流"], ["nominee", "Team nominations · 队友提名"], ["random", "Random · 随机"]], startMode);
     wrap.append(field("Who faces off · 谁上场", mode));
     const pickers = activeTeams.map(([team, info]) => {
@@ -302,31 +302,29 @@ export function createGameControls({ commit, getRoom }) {
         : [["turns", "Teams take turns · 轮流上场"], ["open", "Whoever calls out first · 抢答"]], "turns");
       const rounds = select([["1", "1 round · 1 轮"], ["2", "2 rounds · 2 轮"], ["3", "3 rounds · 3 轮"], ["4", "4"], ["5", "5"]], "2");
       const seconds = select([["30", "30 s"], ["45", "45 s"], ["60", "60 s"], ["90", "90 s"], ["120", "2 min"]], "60");
-      const limit = select([["c10", "10 cards · 10 题"], ["c15", "15 cards · 15 题"], ["c20", "20 cards · 20 题"],
-        ["m3", "3 minutes · 3 分钟"], ["m5", "5 minutes · 5 分钟"], ["m10", "10 minutes · 10 分钟"]], "c10");
+      const perActor = select([["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["8", "8"]], "3");
       const roundsField = field("Rounds (every team plays once per round) · 轮数", rounds);
       const secondsField = field("Time per turn · 每队时间", seconds);
-      const limitField = field("Game length · 游戏长度", limit);
+      const limitField = field(game === "charades" ? "Prompts each actor acts per round · 每人每轮表演题数" : "Cards each clue-giver gives per round · 每人每轮出题数", perActor);
+      const actors = duelPicker(onlinePlayers, activeTeams, null, "nominee",
+        game === "charades" ? "Actors (one per team, for the whole game) · 各队表演者" : "Clue-givers (one per team, for the whole game) · 各队出题者");
       const playing = teamOptions.filter(([id]) => members(id).length >= 2).map(([, name]) => name);
       const note = node("p", "", "muted");
       const sync = () => {
         const open = style.value === "open";
-        roundsField.hidden = open;
         secondsField.hidden = open || game === "whispers";
         limitField.hidden = !open;
+        actors.wrap.hidden = !open;
         note.textContent = open
-          ? "One player gives clues, everyone shouts. Tap the team that called it first. The clue-giver changes after every card. · 一人出题，全场抢答；每题换人。"
+          ? "Each team’s actor takes a turn giving prompts. Everyone can answer: phones get a 抢答 buzzer, or just shout and tap the team that got it. · 各队表演者轮流出题，全场抢答。"
           : playing.length ? `Turn order: ${playing.join(" → ")}. Each team needs two joined players. · 出场顺序：${playing.join(" → ")}`
             : "Each team that plays needs two joined players. · 每队至少两位玩家。";
       };
       style.addEventListener("change", sync);
       sync();
-      fields.push(field("How teams play · 玩法", style), roundsField, secondsField, limitField, note);
-      const styleOptions = () => {
-        const [kind, amount] = [limit.value[0], Number(limit.value.slice(1))];
-        return { style: style.value, rounds: Number(rounds.value), seconds: Number(seconds.value),
-          ...(kind === "c" ? { cards: amount } : { minutes: amount }) };
-      };
+      fields.push(field("How teams play · 玩法", style), roundsField, secondsField, limitField, actors.wrap, note);
+      const styleOptions = () => ({ style: style.value, rounds: Number(rounds.value), seconds: Number(seconds.value),
+        perActor: Number(perActor.value), actors: actors.value() });
       if (game === "charades") {
         const mode = select([["classic", "Classic · 经典"], ["relay", "Relay · 接力"]]);
         const theme = select(Object.entries(charadeDecks));
@@ -487,7 +485,7 @@ export function createGameControls({ commit, getRoom }) {
       round.intro, round.turn, round.order, Object.keys(round.answered ?? {}).length, round.groups, round.scoring, round.solved, round.used,
       round.recipientName, Boolean(round.display), round.card, round.rated, round.voted, round.breaches, round.tally, round.revealed,
       room.scoreboard.match, room.scoreboard.scoring, round.correct, round.points, round.winner, room.taskReports,
-      round.scores, round.team, round.actor, round.lead, round.cardNumber, round.tally, round.passed, round.turnResult, round.fight]);
+      round.scores, round.team, round.actor, round.lead, round.cardNumber, round.tally, round.passed, round.turnResult, round.fight, round.buzz, round.lockedOut, round.actorCards, round.openTurn]);
     if (activeKey === key) return;
     activeKey = key;
     // Keep the host's ticks while this game redraws, but never carry them into the next game.
@@ -639,6 +637,7 @@ export function createGameControls({ commit, getRoom }) {
         const kind = round.format === "duel" ? "Face-off" : "Team battle";
         tableStage.append(node("p", `${kind} ${fight.number} · ${fight.sides.map(sideName).join(" vs ")}`, "game-result"));
         if (fight.repeat) tableStage.append(node("p", `“${fight.repeat}” was already said.`, "muted"));
+        if (fight.timeUp) tableStage.append(node("p", "Time ran out. · 时间到。", "muted"));
         if (fight.winner !== undefined) {
           tableStage.append(node("p", `${sideName(fight.sides[fight.winner])} wins this one! +1 · 获胜`, "game-result"));
           const previous = Object.fromEntries(fight.sides.filter((side) => side.uid).map((side) => [side.team, side.uid]));
@@ -685,6 +684,14 @@ export function createGameControls({ commit, getRoom }) {
     }
     const turnTeam = (id) => room.scoreboard.teams?.[id]?.name ?? "Team";
     // Whoever calls out first: one button per team. Team turns: one Correct button for the team playing.
+    // The 抢答 buzzer: whoever buzzed first answers; the host says right or wrong.
+    const buzzControls = () => {
+      if (!round.buzz) return [];
+      const who = `${round.players[round.buzz.uid]?.name ?? "Player"} (${turnTeam(round.buzz.team)})`;
+      return [node("p", `🔔 ${who} buzzed first · 抢答成功`, "game-result"),
+        button(`Right · ${turnTeam(round.buzz.team)} +1 · 答对`, () => update("buzzCorrect")),
+        button("Wrong · let others buzz · 答错", () => update("buzzWrong"))];
+    };
     const teamButtons = (actionName) => Object.keys(round.scores ?? {}).map((team) => {
       const scored = button(`${turnTeam(team)} got it · 答对`, () => update(actionName, team));
       if (round.deadline) scored.dataset.actingDeadline = round.deadline;
@@ -702,7 +709,7 @@ export function createGameControls({ commit, getRoom }) {
       tools.append(button(`Start ${turnTeam(round.team)}’s turn · 开始 (round ${info.number} of ${info.rounds})`, () => update("nextTurn")));
     }
     if (round.game === "translation" && round.stage === "playing") {
-      if (round.style === "open") tools.append(...teamButtons("translationPoint"));
+      if (round.style === "open") tools.append(...buzzControls(), ...teamButtons("translationPoint"));
       else {
         const correct = button(`Correct · ${turnTeam(round.team)} +1`, () => update("translationPoint", round.team));
         correct.dataset.actingDeadline = round.deadline;
@@ -728,7 +735,13 @@ export function createGameControls({ commit, getRoom }) {
         active.append(detail);
       }
     }
-    if (round.game === "codenames" && round.stage !== "complete") tools.append(button("End this turn · 结束回合", () => update("skipCode")));
+    if (round.game === "codenames" && round.stage !== "complete") {
+      // Tapping here reveals a word for everyone, for guessers without a phone. Colours stay hidden until a word is opened.
+      const turnName = room.scoreboard.teams?.[round.teams[round.turn]]?.name ?? "Team";
+      tools.append(node("p", `${turnName}’s turn${round.clue ? ` · clue: ${round.clue.text} ${round.clue.count}` : ""} · tap a word their team picks · 代为点词`, "muted"),
+        wordGrid(round, null, (index) => update("codeWord", index), "en"),
+        button("End this turn · 结束回合", () => update("skipCode")));
+    }
     if (round.game === "crops") {
       if (round.stage === "choosing") tools.append(node("p", `${locked}/${Object.keys(round.teams).length} teams locked in`),
         button("Reveal choices · 公布选择", () => update("resolveCrops"), locked !== Object.keys(round.teams).length));
@@ -737,7 +750,7 @@ export function createGameControls({ commit, getRoom }) {
     if (round.game === "charades" && round.stage === "acting") {
       const pass = button("Pass · 跳过", () => update("markCharade", "pass"), !canPass(round));
       if (round.deadline) pass.dataset.actingDeadline = round.deadline;
-      if (round.style === "open") tools.append(...teamButtons("markCharade"));
+      if (round.style === "open") tools.append(...buzzControls(), ...teamButtons("markCharade"));
       else {
         const right = button(`Correct · ${turnTeam(round.team)} +1`, () => update("markCharade", "correct"));
         right.dataset.actingDeadline = round.deadline;

@@ -274,3 +274,6 @@ export async function readRoomDetail(code, path) {
   await connect();
   return (await get(child(roomRef(code), path))).val();
 }
+
+// Firebase fills this in with its own clock when the write arrives (used to settle who buzzed first).
+export const serverNow = () => serverTimestamp();
